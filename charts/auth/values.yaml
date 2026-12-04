@@ -1579,6 +1579,20 @@ jinbe:
     seccompProfile:
       type: RuntimeDefault
 
+  # Containers and volumes added to the jinbe pod. Empty by default: nothing is rendered and the
+  # pod is byte for byte what it was.
+  #
+  # Both a list and a string are accepted. A string is rendered with `tpl` against the chart root,
+  # which is the only way to reach `.Values` or a named template from here — the same shape the
+  # subcharts' `deployment.extraContainers` already takes (see templates/_admin-auth.tpl).
+  #
+  # What this exists for: a container that has to share a FILE with jinbe. An HTTP endpoint needs no
+  # help from this chart, but a file does, and a file is only shared inside one pod.
+  extraContainers: []
+  # Mounted on the jinbe container, so it can write what the extra container reads.
+  extraVolumeMounts: []
+  extraVolumes: []
+
   resources:
     requests:
       cpu: 200m
