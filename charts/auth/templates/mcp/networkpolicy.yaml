@@ -23,6 +23,9 @@ spec:
               app.kubernetes.io/instance: {{ .Release.Name }}
       ports:
         - { protocol: TCP, port: {{ .Values.mcp.service.port }} }
+    {{- with include "auth.networkPolicy.linkerdProxyMetricsIngress" . }}
+    {{- . | nindent 4 }}
+    {{- end }}
   egress:
     - to:
         - podSelector:

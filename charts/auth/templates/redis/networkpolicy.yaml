@@ -60,4 +60,7 @@ spec:
       ports:
         - protocol: TCP
           port: 6379
+    {{- with include "auth.networkPolicy.linkerdProxyMetricsIngress" . }}
+    {{- . | nindent 4 }}
+    {{- end }}
 {{- end }}

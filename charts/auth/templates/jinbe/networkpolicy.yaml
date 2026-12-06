@@ -85,4 +85,7 @@ spec:
         - protocol: TCP
           port: {{ .Values.jinbe.metrics.port }}
     {{- end }}
+    {{- with include "auth.networkPolicy.linkerdProxyMetricsIngress" . }}
+    {{- . | nindent 4 }}
+    {{- end }}
 {{- end }}

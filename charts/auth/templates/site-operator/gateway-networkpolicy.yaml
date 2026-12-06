@@ -37,4 +37,7 @@ spec:
       ports:
         - { protocol: TCP, port: {{ ($serve.prometheus | default dict).port | default 9000 }} }
         - { protocol: TCP, port: 8080 }  # maester sidecar metrics
+    {{- with include "auth.networkPolicy.linkerdProxyMetricsIngress" . }}
+    {{- . | nindent 4 }}
+    {{- end }}
 {{- end }}
