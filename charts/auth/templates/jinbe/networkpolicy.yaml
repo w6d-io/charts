@@ -8,7 +8,7 @@
   from random workloads).
 
   Allowed ingress:
-    - Oathkeeper proxy pods         (production traffic on port 8080)
+    - Oathkeeper proxy pods         (production traffic, pod port http/3000)
     - OPAL server pods              (datasource pulls)
     - OPAL client pods              (data fetch)
     - Admin UI (kuma) pods          (when adminUi.enabled)
@@ -71,8 +71,11 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
       ports:
+        # the pod's named port (containerPort 3000), not the Service port
+        # (jinbe.service.port): NetworkPolicy matches the port the pod receives on
         - protocol: TCP
-          port: {{ .Values.jinbe.service.port }}
+          port: http
+        {{- with include "auth.networkPolicy.linkerdInboundPort" . }}{{ . | nindent 8 }}{{- end }}
     {{- if .Values.observability.serviceMonitors.enabled }}
     # Prometheus scrapes the metrics port (pod port, not a Service port).
     - from:
@@ -82,5 +85,9 @@ spec:
       ports:
         - protocol: TCP
           port: {{ .Values.jinbe.metrics.port }}
+        {{- with include "auth.networkPolicy.linkerdInboundPort" . }}{{ . | nindent 8 }}{{- end }}
+    {{- end }}
+    {{- with include "auth.networkPolicy.linkerdProxyMetricsIngress" . }}
+    {{- . | nindent 4 }}
     {{- end }}
 {{- end }}

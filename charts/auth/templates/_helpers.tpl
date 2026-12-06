@@ -228,6 +228,21 @@ Bootstrap-only env (ADMIN_EMAIL/PASSWORD/NAME) is gated by
   value: {{ .Values.jinbe.env.KRATOS_PUBLIC_URL | default (printf "http://%s-kratos-public:80" .Release.Name) | quote }}
 {{- /* Sign-in gate: the bootstrap (init container, Job) emits the Oathkeeper rules that send
      self-service POSTs through jinbe, so it needs this as much as the server does. */}}
+{{- /* Impersonation: here and not with the Sites variables because the bootstrap (init container,
+     Job) emits the rule that sends the auth host's /sessions/whoami through jinbe. */}}
+{{- $imp := (.Values.sites | default dict).impersonation | default dict }}
+{{- if eq (toString $imp.enabled) "true" }}
+- name: IMPERSONATION_ENABLED
+  value: "true"
+- name: IMPERSONATION_CHECK_URL
+  value: {{ $imp.checkUrl | default (printf "http://%s:%s/api/oathkeeper/impersonation/session" (include "auth.jinbe.fullname" .) (.Values.jinbe.service.port | toString)) | quote }}
+- name: IMPERSONATION_MAX_MINUTES
+  value: {{ $imp.maxMinutes | default 30 | int | toString | quote }}
+{{- with $imp.cookieName }}
+- name: IMPERSONATION_COOKIE_NAME
+  value: {{ . | quote }}
+{{- end }}
+{{- end }}
 {{- $gate := .Values.jinbe.signInGate | default dict }}
 - name: SIGN_IN_GATE_ENABLED
   value: {{ ternary "true" "false" (eq (toString $gate.enabled) "true") | quote }}
@@ -480,5 +495,38 @@ the object's own (the object's win; Argo sync-options are joined). E.g. argocd.a
 {{- with $all }}
 annotations:
   {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- end }}
+
+{{/*
+Ingress rule (a list item, indent with nindent 4) admitting the Linkerd proxy admin port from the
+Prometheus namespace, for every chart NetworkPolicy: observability.linkerdProxyMetrics. Renders
+nothing when disabled.
+*/}}
+{{- define "auth.networkPolicy.linkerdProxyMetricsIngress" -}}
+{{- with .Values.observability.linkerdProxyMetrics }}
+{{- if .enabled }}
+# Linkerd proxy metrics (admin port), scraped by Prometheus (observability.linkerdProxyMetrics)
+- from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: {{ .prometheusNamespace | default $.Values.observability.serviceMonitors.prometheusNamespace }}
+  ports:
+    - protocol: TCP
+      port: {{ .port | default 4191 }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
+Linkerd inbound proxy port as a NetworkPolicy port entry (flow style, a list item: indent with
+nindent), for every ingress rule of the chart's policies: networkPolicies.linkerd. Renders nothing
+when disabled.
+*/}}
+{{- define "auth.networkPolicy.linkerdInboundPort" -}}
+{{- with .Values.networkPolicies.linkerd }}
+{{- if .enabled }}
+- { protocol: TCP, port: {{ .inboundPort | default 4143 }} }  # Linkerd inbound proxy (meshed callers)
+{{- end }}
 {{- end }}
 {{- end }}

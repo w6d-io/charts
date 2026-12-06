@@ -4,7 +4,7 @@ on: pull_request
 
 jobs:
   lint-test:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v3
@@ -21,7 +21,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v4
         with:
-          python-version: 3.12.5
+          python-version: '3.12'
 
       - name: Add dependency chart repos
         run: |
@@ -57,6 +57,17 @@ jobs:
       - name: Run chart-testing (lint)
         run: ct lint --config ct.yaml
 
+      # ci/render-only/*-values.yaml need images that are not published yet, so ct (which only
+      # reads ci/*-values.yaml) never installs them; lint them here and check the gateway base.
+      - name: Lint render-only values and check the gateway base config
+        run: |
+          helm dependency build charts/auth
+          for f in charts/auth/ci/render-only/*-values.yaml; do
+            echo "== $f"; helm lint charts/auth -f "$f"
+            helm template auth charts/auth -n auth -f "$f" > /dev/null
+          done
+          bash hack/check-gateway-base.sh
+
       - name: Create docker config.json
         shell: bash
         env:
@@ -70,10 +81,10 @@ jobs:
           _EOF
 
       - name: Create kind cluster
-        uses: helm/kind-action@v1.4.0
+        uses: helm/kind-action@v1.15.2
         if: steps.list-changed.outputs.changed == 'true'
         with:
-          version: v0.11.1
+          version: v0.33.0
           config: kind.yaml
 
       - name: Run chart-testing (install)
