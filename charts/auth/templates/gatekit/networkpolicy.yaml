@@ -10,6 +10,7 @@
     - optionally extra peers via .Values.gatekit.networkPolicy.extraIngress
       (e.g. a jinbe/site-operator of another release using sites.gatekitUrl)
   Metrics port: Prometheus namespace, when observability.serviceMonitors.enabled.
+  Linkerd proxy admin port: Prometheus namespace, when observability.linkerdProxyMetrics.enabled.
 
   Kubelet HTTP probes come from the node and are not subject to pod
   NetworkPolicy. Egress is not restricted here: gatekit refuses every outbound
@@ -54,5 +55,8 @@ spec:
       ports:
         - protocol: TCP
           port: metrics
+    {{- end }}
+    {{- with include "auth.networkPolicy.linkerdProxyMetricsIngress" . }}
+    {{- . | nindent 4 }}
     {{- end }}
 {{- end }}

@@ -2439,3 +2439,13 @@ observability:
     jinbe:
       # Secret holding jinbe.metrics.token, when set: {name: ..., key: ...}
       bearerTokenSecret: {}
+  # Linkerd proxy metrics, for a meshed release namespace: Prometheus scrapes every proxy's admin port
+  # (Linkerd's linkerd-proxy PodMonitor), which the chart's NetworkPolicies (jinbe, redis, mcp, gatekit,
+  # oathkeeper) would otherwise block wherever NetworkPolicies are enforced. When enabled, each of them
+  # also admits that port from the Prometheus namespace. Meshed calls between pods keep their original
+  # port, so nothing else is needed for the mesh.
+  linkerdProxyMetrics:
+    enabled: false
+    port: 4191
+    # Prometheus namespace; empty = observability.serviceMonitors.prometheusNamespace
+    prometheusNamespace: ""
