@@ -2267,6 +2267,13 @@ mcp:
   tokenReviewBinding: true
   networkPolicy:
     enabled: true
+    # extraEgress: NetworkPolicyEgressRule entries appended to the egress rules. auth-mcp checks
+    # the public OAuth issuer (<issuer>/.well-known/oauth-authorization-server) at start; allow
+    # the gateway pods it resolves to, e.g.
+    #   - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: envoy-gateway-system}},
+    #           podSelector: {matchLabels: {gateway.envoyproxy.io/owning-gateway-name: eg}}}]
+    #     ports: [{protocol: TCP, port: 10443}]
+    extraEgress: []
   # Gateway API attachment (to the Oathkeeper proxy Service), e.g.
   #   parentRefs: [{kind: ListenerSet, name: zone-example, sectionName: https}]
   httpRoute:
