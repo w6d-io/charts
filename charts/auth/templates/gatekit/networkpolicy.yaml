@@ -1,0 +1,58 @@
+{{- if and .Values.gatekit.enabled .Values.gatekit.networkPolicy.enabled }}
+{{/*
+  NetworkPolicy — only gatekit's in-chart callers reach its API. gatekit embeds
+  Oathkeeper v25.4.0's matcher and template engine and renders caller-supplied
+  templates (/render), so it should not be callable by every pod in the cluster.
+
+  Allowed ingress on the API port (named pod port http):
+    - jinbe          (GATEKIT_URL: /compile, /overlap, /match, /render)
+    - site-operator  (--gatekit-url: overlap check)
+    - optionally extra peers via .Values.gatekit.networkPolicy.extraIngress
+      (e.g. a jinbe/site-operator of another release using sites.gatekitUrl)
+  Metrics port: Prometheus namespace, when observability.serviceMonitors.enabled.
+
+  Kubelet HTTP probes come from the node and are not subject to pod
+  NetworkPolicy. Egress is not restricted here: gatekit refuses every outbound
+  dial itself.
+*/}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "auth.gatekit.fullname" . }}
+  labels:
+    {{- include "auth.labels" . | nindent 4 }}
+    app.kubernetes.io/component: gatekit
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "auth.gatekit.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+  {{- $peers := list }}
+  {{- if .Values.jinbe.enabled }}
+  {{- $peers = append $peers (dict "podSelector" (dict "matchLabels" (include "auth.jinbe.selectorLabels" . | fromYaml))) }}
+  {{- end }}
+  {{- if .Values.siteOperator.enabled }}
+  {{- $peers = append $peers (dict "podSelector" (dict "matchLabels" (include "auth.siteOperator.selectorLabels" . | fromYaml))) }}
+  {{- end }}
+  {{- $peers = concat $peers (.Values.gatekit.networkPolicy.extraIngress | default list) }}
+  ingress:
+    {{- /* an empty "from" would allow every source: with no peer, drop the rule (API denied) */}}
+    {{- if $peers }}
+    - from:
+        {{- toYaml $peers | nindent 8 }}
+      ports:
+        # the pod's named port, not the Service port
+        - protocol: TCP
+          port: http
+    {{- end }}
+    {{- if .Values.observability.serviceMonitors.enabled }}
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.observability.serviceMonitors.prometheusNamespace }}
+      ports:
+        - protocol: TCP
+          port: metrics
+    {{- end }}
+{{- end }}

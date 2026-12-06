@@ -2190,6 +2190,12 @@ gatekit:
   metricsPort: 9090
   maxBodyBytes: 1048576
   requestTimeout: 10s
+  # Ingress restricted to jinbe and site-operator (API) and Prometheus (metrics).
+  networkPolicy:
+    enabled: true
+    # extraIngress: NetworkPolicyPeer entries also allowed on the API port
+    # (e.g. callers of another release that set sites.gatekitUrl to this gatekit).
+    extraIngress: []
   pdb:
     enabled: true    # rendered only when replicaCount > 1
     minAvailable: 1
