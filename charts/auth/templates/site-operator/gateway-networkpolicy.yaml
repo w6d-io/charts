@@ -4,6 +4,8 @@
   Oathkeeper pods: the proxy port stays open to everyone (ingress-nginx, in-cluster callers);
   the API port (GET /rules, /decisions) only to the site-operator (RulesLoaded) and extra
   peers; metrics only to Prometheus. Kubelet probes are not subject to NetworkPolicy.
+  Meshed (networkPolicies.linkerd): Linkerd's inbound port is shared by every app port, so it is open
+  to everyone like the proxy port; the API restriction then rests on Linkerd's own authorization.
 */}}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -21,6 +23,7 @@ spec:
   ingress:
     - ports:
         - { protocol: TCP, port: {{ ($serve.proxy | default dict).port | default 4455 }} }
+        {{- with include "auth.networkPolicy.linkerdInboundPort" . }}{{ . | nindent 8 }}{{- end }}
     - from:
         - podSelector:
             matchLabels:
@@ -30,6 +33,7 @@ spec:
         {{- end }}
       ports:
         - { protocol: TCP, port: {{ ($serve.api | default dict).port | default 4456 }} }
+        {{- with include "auth.networkPolicy.linkerdInboundPort" . }}{{ . | nindent 8 }}{{- end }}
     - from:
         - namespaceSelector:
             matchLabels:
@@ -37,6 +41,7 @@ spec:
       ports:
         - { protocol: TCP, port: {{ ($serve.prometheus | default dict).port | default 9000 }} }
         - { protocol: TCP, port: 8080 }  # maester sidecar metrics
+        {{- with include "auth.networkPolicy.linkerdInboundPort" . }}{{ . | nindent 8 }}{{- end }}
     {{- with include "auth.networkPolicy.linkerdProxyMetricsIngress" . }}
     {{- . | nindent 4 }}
     {{- end }}
