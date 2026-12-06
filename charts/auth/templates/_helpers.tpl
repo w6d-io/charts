@@ -509,3 +509,16 @@ nothing when disabled.
 {{- end }}
 {{- end }}
 {{- end }}
+
+{{/*
+Linkerd inbound proxy port as a NetworkPolicy port entry (flow style, a list item: indent with
+nindent), for every ingress rule of the chart's policies: networkPolicies.linkerd. Renders nothing
+when disabled.
+*/}}
+{{- define "auth.networkPolicy.linkerdInboundPort" -}}
+{{- with .Values.networkPolicies.linkerd }}
+{{- if .enabled }}
+- { protocol: TCP, port: {{ .inboundPort | default 4143 }} }  # Linkerd inbound proxy (meshed callers)
+{{- end }}
+{{- end }}
+{{- end }}

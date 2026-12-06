@@ -1,6 +1,8 @@
 {{- if and .Values.mcp.enabled .Values.mcp.networkPolicy.enabled }}
 {{/*
   In: Oathkeeper only (the edge). Out: jinbe and DNS only; auth-mcp has nothing else to call.
+  Meshed (networkPolicies.linkerd): also the Linkerd inbound port in and to jinbe, and the Linkerd
+  control plane out. DNS: kube-dns plus networkPolicies.dns.extraPeers (e.g. NodeLocal DNSCache).
   Kubelet probes come from the node and are not subject to pod NetworkPolicy.
 */}}
 apiVersion: networking.k8s.io/v1
@@ -23,6 +25,7 @@ spec:
               app.kubernetes.io/instance: {{ .Release.Name }}
       ports:
         - { protocol: TCP, port: {{ .Values.mcp.service.port }} }
+        {{- with include "auth.networkPolicy.linkerdInboundPort" . }}{{ . | nindent 8 }}{{- end }}
     {{- with include "auth.networkPolicy.linkerdProxyMetricsIngress" . }}
     {{- . | nindent 4 }}
     {{- end }}
@@ -33,12 +36,29 @@ spec:
               {{- include "auth.jinbe.selectorLabels" . | nindent 14 }}
       ports:
         - { protocol: TCP, port: 3000 }
+        {{- with include "auth.networkPolicy.linkerdInboundPort" . }}{{ . | nindent 8 }}{{- end }}
     - to:
         - namespaceSelector: {}
           podSelector:
             matchLabels:
               k8s-app: kube-dns
+        {{- with .Values.networkPolicies.dns.extraPeers }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
       ports:
         - { protocol: UDP, port: 53 }
         - { protocol: TCP, port: 53 }
+    {{- with .Values.networkPolicies.linkerd }}
+    {{- if .enabled }}
+    # Linkerd control plane (identity, destination, policy) for the meshed proxy
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .controlPlaneNamespace }}
+      ports:
+        {{- range .controlPlanePorts }}
+        - { protocol: TCP, port: {{ . }} }
+        {{- end }}
+    {{- end }}
+    {{- end }}
 {{- end }}
