@@ -489,3 +489,36 @@ annotations:
   {{- toYaml . | nindent 2 }}
 {{- end }}
 {{- end }}
+
+{{/*
+Ingress rule (a list item, indent with nindent 4) admitting the Linkerd proxy admin port from the
+Prometheus namespace, for every chart NetworkPolicy: observability.linkerdProxyMetrics. Renders
+nothing when disabled.
+*/}}
+{{- define "auth.networkPolicy.linkerdProxyMetricsIngress" -}}
+{{- with .Values.observability.linkerdProxyMetrics }}
+{{- if .enabled }}
+# Linkerd proxy metrics (admin port), scraped by Prometheus (observability.linkerdProxyMetrics)
+- from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: {{ .prometheusNamespace | default $.Values.observability.serviceMonitors.prometheusNamespace }}
+  ports:
+    - protocol: TCP
+      port: {{ .port | default 4191 }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
+Linkerd inbound proxy port as a NetworkPolicy port entry (flow style, a list item: indent with
+nindent), for every ingress rule of the chart's policies: networkPolicies.linkerd. Renders nothing
+when disabled.
+*/}}
+{{- define "auth.networkPolicy.linkerdInboundPort" -}}
+{{- with .Values.networkPolicies.linkerd }}
+{{- if .enabled }}
+- { protocol: TCP, port: {{ .inboundPort | default 4143 }} }  # Linkerd inbound proxy (meshed callers)
+{{- end }}
+{{- end }}
+{{- end }}

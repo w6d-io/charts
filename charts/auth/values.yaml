@@ -2439,3 +2439,35 @@ observability:
     jinbe:
       # Secret holding jinbe.metrics.token, when set: {name: ..., key: ...}
       bearerTokenSecret: {}
+  # Linkerd proxy metrics, for a meshed release namespace: Prometheus scrapes every proxy's admin port
+  # (Linkerd's linkerd-proxy PodMonitor), which the chart's NetworkPolicies (jinbe, redis, mcp, gatekit,
+  # oathkeeper) would otherwise block wherever NetworkPolicies are enforced. When enabled, each of them
+  # also admits that port from the Prometheus namespace. Meshed calls between pods keep their original
+  # port, so nothing else is needed for the mesh.
+  linkerdProxyMetrics:
+    enabled: false
+    port: 4191
+    # Prometheus namespace; empty = observability.serviceMonitors.prometheusNamespace
+    prometheusNamespace: ""
+
+# =============================================================================
+# NetworkPolicies — settings shared by the chart's policies (jinbe, redis, mcp, gatekit, oathkeeper)
+# =============================================================================
+networkPolicies:
+  # Linkerd-meshed release namespace (where NetworkPolicies are enforced): a meshed caller's proxy
+  # connects to the pod's Linkerd inbound port (4143) on the wire, not to the app port, so every ingress
+  # rule also admits that port, from the same peers. auth-mcp, the only policy restricting egress, may
+  # then also reach the Linkerd control plane (identity, destination, policy) and jinbe's inbound port.
+  # Per-identity authorization stays with Linkerd (Server/AuthorizationPolicy).
+  linkerd:
+    enabled: false
+    inboundPort: 4143
+    controlPlaneNamespace: linkerd
+    # identity, destination, policy
+    controlPlanePorts: [8080, 8086, 8090]
+  dns:
+    # NetworkPolicyPeers added to the DNS egress rule of policies restricting egress (auth-mcp), next to
+    # kube-dns, e.g. NodeLocal DNSCache (GKE):
+    #   - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+    #     podSelector: {matchLabels: {k8s-app: node-local-dns}}
+    extraPeers: []

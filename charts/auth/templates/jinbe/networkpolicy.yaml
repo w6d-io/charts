@@ -75,6 +75,7 @@ spec:
         # (jinbe.service.port): NetworkPolicy matches the port the pod receives on
         - protocol: TCP
           port: http
+        {{- with include "auth.networkPolicy.linkerdInboundPort" . }}{{ . | nindent 8 }}{{- end }}
     {{- if .Values.observability.serviceMonitors.enabled }}
     # Prometheus scrapes the metrics port (pod port, not a Service port).
     - from:
@@ -84,5 +85,9 @@ spec:
       ports:
         - protocol: TCP
           port: {{ .Values.jinbe.metrics.port }}
+        {{- with include "auth.networkPolicy.linkerdInboundPort" . }}{{ . | nindent 8 }}{{- end }}
+    {{- end }}
+    {{- with include "auth.networkPolicy.linkerdProxyMetricsIngress" . }}
+    {{- . | nindent 4 }}
     {{- end }}
 {{- end }}
