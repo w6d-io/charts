@@ -82,7 +82,8 @@ Validated oathkeeper.rules.source.
 
 {{/*
 Platform hosts no tenant site may take: sites.reservedHosts + every Oathkeeper proxy host + the
-OAuth issuer host and the MCP host, which carry platform routes outside the proxy list.
+OAuth issuer host and the MCP host, which carry platform routes outside the proxy list, + the aliases
+of the auth and app hosts (global.authDomainAliases, global.appDomainAliases).
 */}}
 {{- define "auth.sites.reservedHosts" -}}
 {{- $hosts := list -}}
@@ -90,6 +91,7 @@ OAuth issuer host and the MCP host, which carry platform routes outside the prox
 {{- range ((((.Values.oathkeeper.ingress | default dict).proxy | default dict).hosts) | default list) }}{{ $hosts = append $hosts .host }}{{ end -}}
 {{- if .Values.hydra.enabled }}{{ with include "auth.hydra.edgeHost" . }}{{ $hosts = append $hosts . }}{{ end }}{{ end -}}
 {{- if .Values.mcp.enabled }}{{ $hosts = append $hosts (include "auth.mcp.host" .) }}{{ end -}}
+{{- range concat (.Values.global.authDomainAliases | default list) (.Values.global.appDomainAliases | default list) }}{{ $hosts = append $hosts . }}{{ end -}}
 {{- $hosts | uniq | sortAlpha | join "," -}}
 {{- end }}
 
@@ -218,7 +220,7 @@ Jinbe env for Sites and observability (runtime only).
   value: {{ printf "vault:%s#CAPTCHA_SECRET_KEY" (required "jinbe.captcha.secretKey or jinbe.vaultPath is required when the captcha is configured" .Values.jinbe.vaultPath) | quote }}
   {{- end }}
 - name: CAPTCHA_EXPECTED_HOSTNAMES
-  value: {{ $cap.expectedHostnames | default (include "auth.authDomain" .) | quote }}
+  value: {{ $cap.expectedHostnames | default (concat (list (include "auth.authDomain" .)) (.Values.global.authDomainAliases | default list) | uniq | join ",") | quote }}
 {{- range $name, $v := dict "CAPTCHA_VERIFY_TIMEOUT_MS" $cap.verifyTimeoutMs "CAPTCHA_RECAPTCHA_MIN_SCORE" $cap.recaptchaMinScore "CAPTCHA_ALLOW_TEST_KEYS" $cap.allowTestKeys }}
 {{- $s := toString $v }}
 {{- if not (has $s (list "" "<nil>")) }}

@@ -12,6 +12,12 @@ global:
   # authDomain: auth.example.com
   # Override if app domain differs from app.<domain>
   # appDomain: app.example.com
+  # More names the auth and app hosts answer on, next to authDomain / appDomain (e.g. a rename served
+  # under both names for a while): jinbe's built-in rules match them too (AUTH_DOMAIN_ALIASES /
+  # APP_DOMAIN_ALIASES), and they join the platform HTTPRoute hostnames, the reserved hosts, the
+  # default CORS_ORIGIN and the default captcha hostnames. Empty: the canonical names only.
+  authDomainAliases: []
+  appDomainAliases: []
   imagePullSecrets: []
 
   # Vault configuration (Banzai Cloud) - annotations auto-injected when enabled
