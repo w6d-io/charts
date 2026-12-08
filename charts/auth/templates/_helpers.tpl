@@ -323,6 +323,35 @@ the deployer explicitly serves the jinbe API on its own domain. */}}
 {{- end }}
 
 {{/*
+"true" when opal-client runs the fetch provider that adds its own token to jinbe's data
+fetches, so jinbe's entries can name it. Same condition as the provider in charts/opal.
+*/}}
+{{- define "auth.opal.clientTokenFetcher.on" -}}
+{{- if and .Values.opal.enabled (ne .Values.opal.client.enabled false) .Values.opal.client.clientTokenFetcher .Values.opal.client.clientTokenFetcher.enabled }}true{{- end }}
+{{- end }}
+
+{{/*
+Fails the render when jinbe's JINBE_INTERNAL_URL (extraEnv, then env, then the default) is a
+literal URL whose origin is not in opal.client.clientTokenFetcher.allowedOrigins: opal-client
+would fetch jinbe's data without its token and get 401. A vault: reference is not checked.
+*/}}
+{{- define "auth.opal.clientTokenFetcher.checkOrigin" -}}
+{{- $url := get (.Values.jinbe.extraEnv | default dict) "JINBE_INTERNAL_URL" | default .Values.jinbe.env.JINBE_INTERNAL_URL | default (printf "http://%s:%s" (include "auth.jinbe.fullname" .) (.Values.jinbe.service.port | toString)) | toString }}
+{{- if and (contains "://" $url) (not (contains "vault:" $url)) }}
+{{- $u := urlParse $url }}
+{{- $origin := printf "%s://%s" (lower $u.scheme) (lower $u.host) }}
+{{- $allowed := list }}
+{{- range $o := splitList "," (tpl (join "," .Values.opal.client.clientTokenFetcher.allowedOrigins) .) }}
+{{- $p := urlParse (trim $o) }}
+{{- $allowed = append $allowed (printf "%s://%s" (lower $p.scheme) (lower $p.host)) }}
+{{- end }}
+{{- if not (has $origin $allowed) }}
+{{- fail (printf "auth: jinbe's JINBE_INTERNAL_URL origin %s is not in opal.client.clientTokenFetcher.allowedOrigins (%s): opal-client would fetch jinbe's data without its token and get 401" $origin (join ", " $allowed)) }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
 Jinbe runtime-only env — additions on top of auth.jinbe.env that the
 API server needs but the Bootstrap Job does NOT. Included by deployment.yaml.
 */}}
@@ -340,7 +369,10 @@ log per burst) */}}
   value: {{ .Values.jinbe.env.OPAL_SERVER_URL | default (printf "http://%s-opal-server:7002" .Release.Name) | quote }}
 {{- end }}
 {{- /* data source entries name opal-client's fetch provider instead of carrying its token */}}
-{{- if and .Values.opal.enabled .Values.opal.client.clientTokenFetcher .Values.opal.client.clientTokenFetcher.enabled (not (hasKey (.Values.jinbe.extraEnv | default dict) "OPAL_DATA_FETCHER")) }}
+{{- if include "auth.opal.clientTokenFetcher.on" . }}
+{{- include "auth.opal.clientTokenFetcher.checkOrigin" . }}
+{{- end }}
+{{- if and (include "auth.opal.clientTokenFetcher.on" .) (not (hasKey (.Values.jinbe.extraEnv | default dict) "OPAL_DATA_FETCHER")) }}
 - name: OPAL_DATA_FETCHER
   value: "ClientTokenFetchProvider"
 {{- end }}
