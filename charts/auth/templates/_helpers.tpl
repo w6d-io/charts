@@ -261,6 +261,14 @@ Bootstrap-only env (ADMIN_EMAIL/PASSWORD/NAME) is gated by
   value: {{ .Values.jinbe.env.AUTH_DOMAIN | default (include "auth.authDomain" .) | quote }}
 - name: APP_DOMAIN
   value: {{ .Values.jinbe.env.APP_DOMAIN | default (include "auth.appDomain" .) | quote }}
+{{- with .Values.global.authDomainAliases }}
+- name: AUTH_DOMAIN_ALIASES
+  value: {{ join "," . | quote }}
+{{- end }}
+{{- with .Values.global.appDomainAliases }}
+- name: APP_DOMAIN_ALIASES
+  value: {{ join "," . | quote }}
+{{- end }}
 # The login-ui page an organization invitation link opens (jinbe appends ?token=…).
 - name: INVITATION_URL
   value: {{ .Values.jinbe.env.INVITATION_URL | default (printf "https://%s/invitation" (include "auth.authDomain" .)) | quote }}
@@ -340,7 +348,7 @@ log per burst) */}}
 - name: SERVICE_DEFAULT_PORT
   value: {{ .Values.jinbe.env.SERVICE_DEFAULT_PORT | default "8080" | quote }}
 - name: CORS_ORIGIN
-  value: {{ .Values.jinbe.env.CORS_ORIGIN | default (printf "https://%s,https://%s" (include "auth.appDomain" .) (include "auth.authDomain" .)) | quote }}
+  value: {{ .Values.jinbe.env.CORS_ORIGIN | default (include "auth.jinbe.defaultCorsOrigin" .) | quote }}
 - name: ENABLE_SWAGGER
   value: {{ .Values.jinbe.env.ENABLE_SWAGGER | default "false" | quote }}
 # Shared secret authenticating the Kratos web_hook that POSTs auth events to
@@ -356,6 +364,16 @@ log per burst) */}}
 {{/*
 Auth domain
 */}}
+{{/*
+jinbe's default CORS_ORIGIN: the app and auth hosts, then every alias of them (global.appDomainAliases,
+global.authDomainAliases).
+*/}}
+{{- define "auth.jinbe.defaultCorsOrigin" -}}
+{{- $cors := list (printf "https://%s" (include "auth.appDomain" .)) (printf "https://%s" (include "auth.authDomain" .)) -}}
+{{- range concat (.Values.global.appDomainAliases | default list) (.Values.global.authDomainAliases | default list) }}{{ $o := printf "https://%s" . }}{{ if not (has $o $cors) }}{{ $cors = append $cors $o }}{{ end }}{{ end -}}
+{{- join "," $cors -}}
+{{- end }}
+
 {{- define "auth.authDomain" -}}
 {{- printf "%s" (.Values.global.authDomain | default (printf "auth.%s" .Values.global.domain)) }}
 {{- end }}

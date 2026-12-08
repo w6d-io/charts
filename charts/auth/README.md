@@ -607,6 +607,7 @@ The keys most installs touch, grouped by component. Everything else is documente
 | Key | Default | Notes |
 |---|---|---|
 | `global.domain` / `authDomain` / `appDomain` | `example.com` / `auth.<domain>` / `app.<domain>` | Drive jinbe, kuma and the gateway hosts. Kratos and login-ui URLs are set separately. |
+| `global.authDomainAliases` / `appDomainAliases` | `[]` | More names the auth and app hosts answer on (a rename served under both names): jinbe `AUTH_DOMAIN_ALIASES` / `APP_DOMAIN_ALIASES` (built-in rules match them), platform HTTPRoute hostnames, reserved hosts, default `CORS_ORIGIN` and default captcha hostnames. Kratos and login-ui lists are set separately. |
 | `global.vault.{enabled,address,role,envFromPath}` | off | vault-env annotations on jinbe (Deployment and bootstrap). |
 | `global.audit.webhook.secret` | `vault:secret/data/auth#KRATOS_WEBHOOK_SECRET` | Kratos → jinbe hook secret. |
 | `global.jinbeRevision` | `""` | Rolls the OPAL server when jinbe changes. |
