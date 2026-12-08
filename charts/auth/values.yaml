@@ -1378,6 +1378,10 @@ opal:
         capabilities:
           drop: ["ALL"]
 
+    # Tracebacks without local variable values (loguru diagnose), which can hold tokens and RBAC data.
+    extraEnv:
+      OPAL_LOG_DIAGNOSE: "false"
+
   client:
     port: 7000
     opaPort: 8181
@@ -1417,6 +1421,10 @@ opal:
     # token instead of following opal-server's redirect, which carries the token as ?token=.
     directManifest:
       enabled: true
+
+    # Tracebacks without local variable values (loguru diagnose), which can hold tokens and RBAC data.
+    extraEnv:
+      OPAL_LOG_DIAGNOSE: "false"
 
 # =============================================================================
 # Jinbe - RBAC API & OPA Bundle Server
