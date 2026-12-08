@@ -294,7 +294,7 @@ Every key the chart can read. Paths follow the minimal example: one path, `secre
 | `REDIS_BROADCAST_URL` | OPAL server (`default`) | `opal.server.broadcastUri` | `redis://:<REDIS_PASSWORD>@auth-redis-master:6379` | `uvicornWorkers > 1` |
 | `OPAL_AUTH_PRIVATE_KEY`, `OPAL_AUTH_PUBLIC_KEY` | OPAL server; public key also on opal-client (`default`) | `opal.server.extraEnv`, `opal.client.extraEnv` | `ssh-keygen -t rsa -b 4096 -m pem`; private key with `\n` → `_` | always |
 | `OPAL_AUTH_MASTER_TOKEN` | OPAL server (`default`) | `opal.server.extraEnv` | `openssl rand -hex 32` | always |
-| `OPAL_CLIENT_JWT` | opal-client `OPAL_CLIENT_TOKEN`, OPAL server wait-for-data-source, jinbe `OPAL_CLIENT_TOKEN` | `opal.client.extraEnv`, `opal.server.waitForDataSource.bearerToken`, `jinbe.extraEnv` | minted, type `client` ([step 5](#5-mint-the-opal-jwts)), 365 d | always |
+| `OPAL_CLIENT_JWT` | opal-client `OPAL_CLIENT_TOKEN` (its fetch provider adds it to jinbe data fetches; data source entries never carry it), OPAL server wait-for-data-source, jinbe `OPAL_CLIENT_TOKEN` | `opal.client.extraEnv`, `opal.server.waitForDataSource.bearerToken`, `jinbe.extraEnv` | minted, type `client` ([step 5](#5-mint-the-opal-jwts)), 365 d | always |
 | `OPAL_SERVER_JWT` | jinbe `OPAL_SERVER_TOKEN` (`auth-jinbe`) | `jinbe.extraEnv` | minted, type `datasource`, 365 d | always |
 | `OPA_ROOT_TOKEN` | opal-client `OPAL_POLICY_STORE_AUTH_TOKEN` (OPA inherits it); jinbe `OPA_TOKEN` | `opal.client.extraEnv`, `jinbe.extraEnv` | `openssl rand -hex 32` (>= 32, the `system.authz` rule) | always |
 | `OPA_DECISION_TOKEN` | opal-client env (OPA's `system.authz`); opa-authz-proxy `OPA_TOKEN` (`default`) | `opal.client.extraEnv`, `opaAuthzProxy.opaToken` | `openssl rand -hex 32` (>= 32) | role headers |
@@ -628,6 +628,9 @@ The keys most installs touch, grouped by component. Everything else is documente
 | `kratosLoginUi.{kratos.browserUrl,redirects.*,consoleUrl,branding.*}` | example.com | login-ui URLs and branding. |
 | `opal.server.{policyRepoUrl,policyRepoMainBranch,extraEnv,podAnnotations,waitForDataSource.bearerToken}` | w6d policies, `main` | |
 | `opal.client.{extraEnv,podAnnotations,opaStartupData}` | | OPA token auth and `system.authz`. |
+| `opal.client.clientTokenFetcher.{enabled,allowedOrigins}` | on, the in-cluster names of `<release>-jinbe:8080` | jinbe's data source entries name opal-client's fetch provider (`charts/opal/files`), which adds the client token; entries carry none. The origin of jinbe's `JINBE_INTERNAL_URL` must be listed: the render fails when a literal one (the default included) is not; a `vault:` reference cannot be checked, so compare the hosts of opal-client's `Fetching data from url` log lines first. Re-run `charts/opal/test/fetch-provider/run.sh` on every OPAL bump. |
+| `opal.client.directManifest.enabled` | on | opal-client reads jinbe's manifest (`opal.server.dataConfigSources.external_source_url`) with its bearer token, instead of opal-server's redirect that carries the token as `?token=`. |
+| `opal.{server,client}.extraEnv.OPAL_LOG_DIAGNOSE` | `"false"` | OPAL tracebacks without local variable values (loguru `diagnose`), which can hold tokens and RBAC data. Set `"true"` only to debug. |
 | `opaAuthzProxy.{image.tag,opaToken,opaTokenSecretRef,podAnnotations,automountServiceAccountToken}` | `v0.4.0`, no token | `v0.6.0` or later is needed for `OPA_TOKEN`. |
 | `redis.auth.*`, `redisAuthSecret.vaultRef` | auth off | See the minimal example for the vault-env pod settings. |
 | `postgresqlSimple.{auth.passwordVaultRef,tls.enabled,hba,appRoles}` | | App roles: initdb on an empty volume plus a hook Job. **Required** on a fresh install with app-role DSNs. |

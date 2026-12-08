@@ -1378,6 +1378,10 @@ opal:
         capabilities:
           drop: ["ALL"]
 
+    # Tracebacks without local variable values (loguru diagnose), which can hold tokens and RBAC data.
+    extraEnv:
+      OPAL_LOG_DIAGNOSE: "false"
+
   client:
     port: 7000
     opaPort: 8181
@@ -1405,6 +1409,26 @@ opal:
       path: "bindings/group_membership"  # OPA path that must contain at least one '@'
       failureThreshold: 60               # 60 * 5s = 5 min before pod is killed
       periodSeconds: 5
+
+    # jinbe's data source entries carry no token: they name this fetch provider, which
+    # adds the client's own OPAL_CLIENT_TOKEN when it fetches from these origins.
+    # The origin of jinbe's JINBE_INTERNAL_URL must be listed: the render checks a literal one.
+    clientTokenFetcher:
+      enabled: true
+      allowedOrigins:
+        - "http://{{ .Release.Name }}-jinbe:8080"
+        - "http://{{ .Release.Name }}-jinbe.{{ .Release.Namespace }}:8080"
+        - "http://{{ .Release.Name }}-jinbe.{{ .Release.Namespace }}.svc:8080"
+        - "http://{{ .Release.Name }}-jinbe.{{ .Release.Namespace }}.svc.cluster.local:8080"
+
+    # Read jinbe's manifest (opal.server.dataConfigSources.external_source_url) with the bearer
+    # token instead of following opal-server's redirect, which carries the token as ?token=.
+    directManifest:
+      enabled: true
+
+    # Tracebacks without local variable values (loguru diagnose), which can hold tokens and RBAC data.
+    extraEnv:
+      OPAL_LOG_DIAGNOSE: "false"
 
 # =============================================================================
 # Jinbe - RBAC API & OPA Bundle Server
