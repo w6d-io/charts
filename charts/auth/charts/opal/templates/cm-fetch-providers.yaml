@@ -1,0 +1,15 @@
+{{- if and .Values.client (ne .Values.client.enabled false) .Values.client.clientTokenFetcher .Values.client.clientTokenFetcher.enabled }}
+{{- $src := .Files.Get "files/client_token_fetch_provider.py" }}
+{{- if not $src }}
+{{- fail "opal: files/client_token_fetch_provider.py is missing from the chart (check .helmignore)" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ printf "%s-fetch-providers" (include "opal.clientName" .) }}
+  labels:
+    {{- include "opal.clientLabels" . | nindent 4 }}
+data:
+  client_token_fetch_provider.py: |
+    {{- $src | nindent 4 }}
+{{- end }}

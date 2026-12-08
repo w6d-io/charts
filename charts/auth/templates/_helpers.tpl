@@ -339,6 +339,11 @@ log per burst) */}}
 - name: OPAL_SERVER_URL
   value: {{ .Values.jinbe.env.OPAL_SERVER_URL | default (printf "http://%s-opal-server:7002" .Release.Name) | quote }}
 {{- end }}
+{{- /* data source entries name opal-client's fetch provider instead of carrying its token */}}
+{{- if and .Values.opal.enabled .Values.opal.client.clientTokenFetcher .Values.opal.client.clientTokenFetcher.enabled (not (hasKey (.Values.jinbe.extraEnv | default dict) "OPAL_DATA_FETCHER")) }}
+- name: OPAL_DATA_FETCHER
+  value: "ClientTokenFetchProvider"
+{{- end }}
 - name: OPA_AUTHZ_REMOTE
   value: {{ .Values.jinbe.env.OPA_AUTHZ_REMOTE | default (printf "http://%s:%s/v1/data/rbac/allow" (include "auth.opaAuthzProxy.fullname" .) (.Values.opaAuthzProxy.service.port | toString)) | quote }}
 - name: SERVICE_DEFAULT_NAMESPACE

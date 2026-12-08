@@ -1406,6 +1406,13 @@ opal:
       failureThreshold: 60               # 60 * 5s = 5 min before pod is killed
       periodSeconds: 5
 
+    # jinbe's data source entries carry no token: they name this fetch provider, which
+    # adds the client's own OPAL_CLIENT_TOKEN when it fetches from these origins.
+    clientTokenFetcher:
+      enabled: true
+      allowedOrigins:
+        - "http://{{ .Release.Name }}-jinbe:8080"
+
 # =============================================================================
 # Jinbe - RBAC API & OPA Bundle Server
 # =============================================================================

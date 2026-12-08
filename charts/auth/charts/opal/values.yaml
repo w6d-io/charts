@@ -1,5 +1,12 @@
 broadcastReplicas: 1
 client:
+  # Fetch provider (files/client_token_fetch_provider.py) that adds the client's own token
+  # (OPAL_CLIENT_TOKEN) to its data fetches, so data source entries carry no credential: an
+  # entry opts in with "fetcher": "ClientTokenFetchProvider". Only allowedOrigins
+  # (scheme://host[:port], tpl-rendered) get the token.
+  clientTokenFetcher:
+    allowedOrigins: []
+    enabled: false
   containerSecurityContext: {}
   # Upstream `helm test` pod: it expects OPAL's example data (3 users, 3 roles) and reads OPA
   # without a token, so it fails against real data or OPA token auth, and a restricted

@@ -77,5 +77,7 @@ This is not a comprehensive list, but includes the main variables you have to th
 | `server.replicas`                              | opal-server's deployment replica count                                                                                                           |
 | `server.extraEnv`                              | Extra configuration for opal-server (see [OPAL Docs](https://docs.opal.ac/tutorials/configure_opal))                                             |
 | `client.extraEnv`                              | Extra configuration for opal-server [OPAL Docs](https://docs.opal.ac/tutorials/configure_opal)                                                   |
+| `client.clientTokenFetcher.enabled`            | Installs a fetch provider (`files/client_token_fetch_provider.py`) that adds the client's own token (`OPAL_CLIENT_TOKEN`) to data fetches, so data source entries need no credential. An entry opts in with `"fetcher": "ClientTokenFetchProvider"` |
+| `client.clientTokenFetcher.allowedOrigins`     | Origins (`scheme://host[:port]`, tpl-rendered) that get the token; required when enabled. Test: `test/fetch-provider/run.sh` |
 
 **Note:** If you leave `server.dataConfigSources` with no entries - The chart would automatically set `OPAL_DATA_UPDATER_ENABLED: False` in `client.extraEnv` so client won't report an unhealthy state.
