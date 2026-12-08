@@ -629,6 +629,7 @@ The keys most installs touch, grouped by component. Everything else is documente
 | `opal.server.{policyRepoUrl,policyRepoMainBranch,extraEnv,podAnnotations,waitForDataSource.bearerToken}` | w6d policies, `main` | |
 | `opal.client.{extraEnv,podAnnotations,opaStartupData}` | | OPA token auth and `system.authz`. |
 | `opal.client.clientTokenFetcher.{enabled,allowedOrigins}` | on, jinbe's in-cluster origin | jinbe's data source entries name opal-client's fetch provider (`charts/opal/files`), which adds the client token; entries carry none. Re-run `charts/opal/test/fetch-provider/run.sh` on every OPAL bump. |
+| `opal.client.directManifest.enabled` | on | opal-client reads jinbe's manifest (`opal.server.dataConfigSources.external_source_url`) with its bearer token, instead of opal-server's redirect that carries the token as `?token=`. |
 | `opaAuthzProxy.{image.tag,opaToken,opaTokenSecretRef,podAnnotations,automountServiceAccountToken}` | `v0.4.0`, no token | `v0.6.0` or later is needed for `OPA_TOKEN`. |
 | `redis.auth.*`, `redisAuthSecret.vaultRef` | auth off | See the minimal example for the vault-env pod settings. |
 | `postgresqlSimple.{auth.passwordVaultRef,tls.enabled,hba,appRoles}` | | App roles: initdb on an empty volume plus a hook Job. **Required** on a fresh install with app-role DSNs. |

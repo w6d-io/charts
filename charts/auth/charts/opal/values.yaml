@@ -8,6 +8,11 @@ client:
     allowedOrigins: []
     enabled: false
   containerSecurityContext: {}
+  # Read the data sources manifest straight from server.dataConfigSources.external_source_url
+  # with the client's bearer token, instead of following opal-server's redirect, which puts the
+  # token in the URL (?token=).
+  directManifest:
+    enabled: false
   # Upstream `helm test` pod: it expects OPAL's example data (3 users, 3 roles) and reads OPA
   # without a token, so it fails against real data or OPA token auth, and a restricted
   # namespace refuses it. Off unless you run the upstream example.

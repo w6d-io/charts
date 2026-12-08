@@ -110,6 +110,16 @@ spec:
             - name: OPAL_CLIENT_TOKEN_FETCH_ORIGINS
               value: {{ tpl (join "," .Values.client.clientTokenFetcher.allowedOrigins) . | quote }}
           {{- end }}
+          {{- if and .Values.client.directManifest .Values.client.directManifest.enabled }}
+          {{- if not (and .Values.server .Values.server.dataConfigSources .Values.server.dataConfigSources.external_source_url) }}
+          {{- fail "opal: client.directManifest needs server.dataConfigSources.external_source_url" }}
+          {{- end }}
+          {{- if hasKey (.Values.client.extraEnv | default dict) "OPAL_DEFAULT_DATA_SOURCES_CONFIG_URL" }}
+          {{- fail "opal: client.extraEnv sets OPAL_DEFAULT_DATA_SOURCES_CONFIG_URL, which client.directManifest sets too" }}
+          {{- end }}
+            - name: OPAL_DEFAULT_DATA_SOURCES_CONFIG_URL
+              value: {{ tpl .Values.server.dataConfigSources.external_source_url $ | quote }}
+          {{- end }}
           {{- if .Values.client.extraEnv }}
           {{- range $name, $value := .Values.client.extraEnv }}
             - name: {{ $name }}

@@ -1413,6 +1413,11 @@ opal:
       allowedOrigins:
         - "http://{{ .Release.Name }}-jinbe:8080"
 
+    # Read jinbe's manifest (opal.server.dataConfigSources.external_source_url) with the bearer
+    # token instead of following opal-server's redirect, which carries the token as ?token=.
+    directManifest:
+      enabled: true
+
 # =============================================================================
 # Jinbe - RBAC API & OPA Bundle Server
 # =============================================================================
