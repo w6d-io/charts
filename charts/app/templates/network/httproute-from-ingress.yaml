@@ -1,0 +1,96 @@
+{{- if include "app.gateway.fromIngress" . }}
+{{- $fullname := include "app.names.fullname" . -}}
+{{- $kind := include "app.gateway.kind" . }}
+{{- $rewrite := include "app.gateway.nginx" (dict "root" . "name" "rewrite-target") }}
+{{- $name := .Values.service.name }}
+{{- $port := .Values.service.externalPort }}
+{{- if not .Values.httproute.parentRefs }}
+{{- fail "httproute.fromIngress: set httproute.parentRefs (the Gateway, e.g. name: eg, namespace: envoy-gateway-system)" }}
+{{- end }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: {{ $kind }}
+metadata:
+  name: {{ $fullname }}
+  labels:
+    {{- include "helper.labels.standard" . | nindent 4 }}
+    {{- with .Values.httproute.labels }}
+      {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- if or .Values.httproute.annotations (not .Values.httproute.dns) }}
+  annotations:
+    {{- with .Values.httproute.annotations }}
+      {{- toYaml . | nindent 4 }}
+    {{- end }}
+    {{- if not .Values.httproute.dns }}
+    # Not in DNS: the Ingress keeps the name until httproute.dns is true (test with curl --resolve).
+    external-dns.alpha.kubernetes.io/controller: none
+    {{- end }}
+  {{- end }}
+spec:
+  parentRefs:
+    {{- range .Values.httproute.parentRefs }}
+    - group: {{ .group | default "gateway.networking.k8s.io" }}
+      kind: {{ .kind | default "Gateway" }}
+      name: {{ .name }}
+      {{- with .namespace }}
+      namespace: {{ . }}
+      {{- end }}
+      {{- with .sectionName }}
+      sectionName: {{ . }}
+      {{- end }}
+    {{- end }}
+  hostnames:
+    {{- if .Values.httproute.hostnames }}
+    {{- toYaml .Values.httproute.hostnames | nindent 4 }}
+    {{- else }}
+    - {{ include "ingress.host" . | quote }}
+    {{- end }}
+  rules:
+  {{- if eq $kind "GRPCRoute" }}
+    {{- if or .Values.ingress.extraPaths (ne (.Values.ingress.path | default "/") "/") $rewrite }}
+    {{- fail "httproute.fromIngress: a GRPC backend takes path / only, without rewrite-target or extraPaths" }}
+    {{- end }}
+    - backendRefs:
+        - group: ''
+          kind: Service
+          name: {{ $name }}
+          port: {{ $port }}
+          weight: 1
+  {{- else }}
+    {{- $paths := list (dict "path" .Values.ingress.path "name" $name "port" $port) }}
+    {{- range .Values.ingress.extraPaths }}
+    {{- $b := .backend | default dict }}
+    {{- if $b.service }}
+    {{- $paths = append $paths (dict "path" .path "name" $b.service.name "port" $b.service.port.number) }}
+    {{- else if $b.serviceName }}
+    {{- $paths = append $paths (dict "path" .path "name" $b.serviceName "port" $b.servicePort) }}
+    {{- else }}
+    {{- $paths = append $paths (dict "path" .path "name" $name "port" $port) }}
+    {{- end }}
+    {{- end }}
+    {{- range $paths }}
+    {{- $m := include "app.gateway.path" (dict "path" .path "rewrite" $rewrite) | fromYaml }}
+    - matches:
+        - path:
+            type: PathPrefix
+            value: {{ $m.prefix | quote }}
+      {{- if $m.rewrite }}
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: {{ $m.rewrite | quote }}
+      {{- end }}
+      backendRefs:
+        - group: ''
+          kind: Service
+          name: {{ .name }}
+          port: {{ .port }}
+          weight: 1
+      timeouts:
+        request: {{ $.Values.httproute.timeout | default "60s" }}
+    {{- end }}
+  {{- end }}
+{{- end }}

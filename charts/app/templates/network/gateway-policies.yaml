@@ -1,0 +1,75 @@
+{{- if include "app.gateway.fromIngress" . }}
+{{- $fullname := include "app.names.fullname" . -}}
+{{- $kind := include "app.gateway.kind" . }}
+{{- $n := dict "root" . }}
+{{- $cors := eq (include "app.gateway.nginx" (merge (dict "name" "enable-cors") $n)) "true" }}
+{{- $allow := include "app.gateway.nginx" (merge (dict "name" "whitelist-source-range") $n) }}
+{{- if or $cors $allow }}
+---
+# ingress-nginx enable-cors / cors-* and whitelist-source-range. mergeType keeps the Gateway's own
+# SecurityPolicy (e.g. a CrowdSec ext_authz) on this route instead of replacing it.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: {{ $fullname }}
+  labels:
+    {{- include "helper.labels.standard" . | nindent 4 }}
+spec:
+  mergeType: StrategicMerge
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: {{ $kind }}
+      name: {{ $fullname }}
+  {{- if $cors }}
+  {{- $origins := include "app.gateway.nginx" (merge (dict "name" "cors-allow-origin") $n) | default "*" }}
+  {{- $methods := include "app.gateway.nginx" (merge (dict "name" "cors-allow-methods") $n) | default "GET, PUT, POST, DELETE, PATCH, OPTIONS" }}
+  {{- $headers := include "app.gateway.nginx" (merge (dict "name" "cors-allow-headers") $n) | default "DNT,Keep-Alive,User-Agent,X-Requested-With,If-Modified-Since,Cache-Control,Content-Type,Range,Authorization" }}
+  {{- $expose := include "app.gateway.nginx" (merge (dict "name" "cors-expose-headers") $n) }}
+  {{- $credentials := include "app.gateway.nginx" (merge (dict "name" "cors-allow-credentials") $n) | default "true" }}
+  {{- $maxAge := include "app.gateway.nginx" (merge (dict "name" "cors-max-age") $n) | default "1728000" | int }}
+  cors:
+    allowOrigins:
+      {{- include "app.gateway.list" $origins | nindent 6 }}
+    allowMethods:
+      {{- include "app.gateway.list" $methods | nindent 6 }}
+    allowHeaders:
+      {{- include "app.gateway.list" $headers | nindent 6 }}
+    {{- if $expose }}
+    exposeHeaders:
+      {{- include "app.gateway.list" $expose | nindent 6 }}
+    {{- end }}
+    allowCredentials: {{ eq $credentials "true" }}
+    maxAge: {{ if lt $maxAge 100000 }}{{ $maxAge }}s{{ else }}{{ div $maxAge 60 }}m{{ end }}
+  {{- end }}
+  {{- if $allow }}
+  authorization:
+    defaultAction: Deny
+    rules:
+      - name: whitelist-source-range
+        action: Allow
+        principal:
+          clientCIDRs:
+            {{- include "app.gateway.list" $allow | nindent 12 }}
+  {{- end }}
+{{- end }}
+{{- if eq $kind "GRPCRoute" }}
+---
+# GRPCRoute has no timeouts field and Envoy's default route timeout (15s) would cut streams: no request
+# timeout, like ingress-nginx's per-read grpc timeouts. mergeType keeps the listener's policies.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: {{ $fullname }}
+  labels:
+    {{- include "helper.labels.standard" . | nindent 4 }}
+spec:
+  mergeType: StrategicMerge
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: GRPCRoute
+      name: {{ $fullname }}
+  timeout:
+    http:
+      requestTimeout: 0s
+{{- end }}
+{{- end }}

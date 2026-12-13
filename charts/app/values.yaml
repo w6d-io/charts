@@ -253,6 +253,17 @@ linkerd:
 
 httproute:
   enabled: false
+  # Build the route from the ingress values (host, path, extraPaths, service) and translate the
+  # ingress-nginx annotations: enable-cors/cors-* and whitelist-source-range become an Envoy Gateway
+  # SecurityPolicy, rewrite-target /$2 on /x(/|$)(.*) a prefix rewrite, backend-protocol GRPC a GRPCRoute.
+  # The render fails on what it cannot translate. Needs parentRefs; ignores host, path and rules below.
+  fromIngress: false
+  # With fromIngress. false: the route carries external-dns.alpha.kubernetes.io/controller=none and the
+  # Ingress keeps the DNS name (both answer, test with curl --resolve). true: external-dns publishes the
+  # route and the Ingress is not rendered.
+  dns: false
+  # With fromIngress: whole-request timeout of each rule (Envoy's default is 15s).
+  timeout: 60s
   labels: {}
   annotations: {}
   host: ''
