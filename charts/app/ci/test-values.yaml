@@ -76,6 +76,13 @@ extraResources: |
       name: {{ include "app.names.name" $ }}
     data:
       test: "test"
+  # mounted by extraVolumes below
+  - apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: test-extra-configmap
+    data:
+      test: "test"
 
 extraVolumeMounts:
   - mountPath: /tmp/test/extra

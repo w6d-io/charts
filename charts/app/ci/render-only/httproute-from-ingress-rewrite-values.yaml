@@ -1,0 +1,15 @@
+# Render-only (Gateway API and Envoy Gateway CRDs are not in the kind cluster of ct install): linted and
+# checked by hack/check-app-httproute.sh.
+service: {name: front, externalPort: 80}
+ingress:
+  enabled: true
+  host: app.example.com
+  path: "/modules/reports(/|$)(.*)"
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: "/$$2"
+httproute:
+  enabled: true
+  fromIngress: true
+  parentRefs:
+    - name: eg
+      namespace: envoy-gateway-system

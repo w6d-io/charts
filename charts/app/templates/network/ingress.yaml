@@ -1,4 +1,4 @@
-{{- if and .Values.ingress.enabled (ne (include "helper.workflow.kind" (dict "kind" .Values.kind)) "CronJob") }}
+{{- if and .Values.ingress.enabled (ne (include "helper.workflow.kind" (dict "kind" .Values.kind)) "CronJob") (not (include "app.gateway.ownsDns" .)) }}
 {{- $name := .Values.service.name -}}
 {{- $svcPort := .Values.service.externalPort -}}
 {{- $className := (include "ingress.className" . ) }}
