@@ -1,0 +1,94 @@
+{{- /*
+httproute.restrictedPaths: paths of the same host only some client addresses reach (what a second
+ingress-nginx Ingress with whitelist-source-range did, e.g. /metrics and /swagger). A route of its own:
+Gateway API sends a request to the longest matching path prefix across the routes of a hostname, so
+these paths win over the main route's "/". It is never published in DNS: the main route owns the name.
+*/ -}}
+{{- $r := .Values.httproute.restrictedPaths | default dict }}
+{{- if and (include "app.gateway.fromIngress" .) $r.paths }}
+{{- $fullname := printf "%s-restricted" (include "app.names.fullname" .) | trunc 63 | trimSuffix "-" -}}
+{{- if eq (include "app.gateway.kind" .) "GRPCRoute" }}
+{{- fail "httproute.restrictedPaths: not available for a GRPC backend" }}
+{{- end }}
+{{- $allow := $r.allow }}
+{{- if kindIs "slice" $allow }}{{ $allow = join "," $allow }}{{ end }}
+{{- if not (trim ($allow | default "" | toString)) }}
+{{- fail "httproute.restrictedPaths: set allow (the client CIDRs that reach these paths)" }}
+{{- end }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ $fullname }}
+  labels:
+    {{- include "helper.labels.standard" . | nindent 4 }}
+    {{- with .Values.httproute.labels }}
+      {{- toYaml . | nindent 4 }}
+    {{- end }}
+  annotations:
+    {{- with .Values.httproute.annotations }}
+      {{- toYaml . | nindent 4 }}
+    {{- end }}
+    # The main route owns the DNS name.
+    external-dns.alpha.kubernetes.io/controller: none
+spec:
+  parentRefs:
+    {{- range .Values.httproute.parentRefs }}
+    - group: {{ .group | default "gateway.networking.k8s.io" }}
+      kind: {{ .kind | default "Gateway" }}
+      name: {{ .name }}
+      {{- with .namespace }}
+      namespace: {{ . }}
+      {{- end }}
+      {{- with .sectionName }}
+      sectionName: {{ . }}
+      {{- end }}
+    {{- end }}
+  hostnames:
+    {{- if .Values.httproute.hostnames }}
+    {{- toYaml .Values.httproute.hostnames | nindent 4 }}
+    {{- else }}
+    - {{ include "ingress.host" . | quote }}
+    {{- end }}
+  rules:
+    - matches:
+        {{- range $r.paths }}
+        {{- if not (regexMatch `^/[^()|$^*+?\[\]{}\\]*$` .) }}
+        {{- fail (printf "httproute.restrictedPaths: path %q must be a plain prefix such as /swagger" .) }}
+        {{- end }}
+        - path:
+            type: PathPrefix
+            value: {{ . | quote }}
+        {{- end }}
+      backendRefs:
+        - group: ''
+          kind: Service
+          name: {{ .Values.service.name }}
+          port: {{ .Values.service.externalPort }}
+          weight: 1
+      timeouts:
+        request: {{ .Values.httproute.timeout | default "60s" }}
+---
+# Deny by default, allow the client CIDRs; no CORS, as on the ingress-nginx allow-list Ingresses. mergeType keeps the
+# Gateway's own SecurityPolicy (e.g. a CrowdSec ext_authz) on this route instead of replacing it.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: {{ $fullname }}
+  labels:
+    {{- include "helper.labels.standard" . | nindent 4 }}
+spec:
+  mergeType: StrategicMerge
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: {{ $fullname }}
+  authorization:
+    defaultAction: Deny
+    rules:
+      - name: restricted-paths
+        action: Allow
+        principal:
+          clientCIDRs:
+            {{- include "app.gateway.list" $allow | nindent 12 }}
+{{- end }}

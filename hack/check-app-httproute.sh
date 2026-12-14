@@ -27,10 +27,16 @@ check "allowlist: deny by default, CIDRs allowed" "$f" 'select(.kind == "Securit
 check "dns: route published, no Ingress" "$f" '(select(.kind == "HTTPRoute") | .metadata.annotations == null), ([select(.kind == "Ingress")] | length == 0)'
 f="$ci/httproute-from-ingress-grpc-values.yaml"
 check "grpc: GRPCRoute without request timeout" "$f" '(select(.kind == "GRPCRoute") | .spec.rules[0].backendRefs[0].port == 50051), (select(.kind == "BackendTrafficPolicy") | .spec.timeout.http.requestTimeout == "0s")'
+f="$ci/httproute-from-ingress-restricted-values.yaml"
+check "restricted: own route, never in DNS, same host" "$f" 'select(.kind == "HTTPRoute" and (.metadata.name | test("-restricted$"))) | ((.metadata.annotations["external-dns.alpha.kubernetes.io/controller"] == "none") and (.spec.hostnames[0] == "api.example.com") and (.spec.rules[0].matches[1].path.value == "/swagger"))'
+check "restricted: deny by default, CIDRs allowed, no CORS" "$f" 'select(.kind == "SecurityPolicy" and (.metadata.name | test("-restricted$"))) | ((.spec.authorization.defaultAction == "Deny") and (.spec.authorization.rules[0].principal.clientCIDRs[1] == "198.51.100.0/24") and (.spec.cors == null))'
+check "restricted: main route and its CORS unchanged" "$f" '(select(.kind == "HTTPRoute" and (.metadata.name | test("-restricted$") | not)) | .spec.rules[0].matches[0].path.value == "/"), (select(.kind == "SecurityPolicy" and (.metadata.name | test("-restricted$") | not)) | .spec.cors.allowOrigins[0] == "*")'
 base=(-f "$ci/httproute-from-ingress-cors-values.yaml")
 refuse "regex path without /\$2" "has no translation" "${base[@]}" --set-string 'ingress.path=/x/(.*)'
 refuse "rewrite other than /\$2" "needs rewrite-target /\$2" "${base[@]}" --set-string 'ingress.path=/m/x(/|$)(.*)' --set-string 'ingress.annotations.nginx\.ingress\.kubernetes\.io/rewrite-target=/$1'
 refuse "GRPCS" "backend-protocol \"GRPCS\"" "${base[@]}" --set-string 'ingress.annotations.nginx\.ingress\.kubernetes\.io/backend-protocol=GRPCS'
 refuse "GRPC with a path" "takes path / only" -f "$ci/httproute-from-ingress-grpc-values.yaml" --set-string ingress.path=/api
+refuse "restricted without allow" "set allow" -f "$ci/httproute-from-ingress-restricted-values.yaml" --set 'httproute.restrictedPaths.allow=null'
+refuse "restricted regex path" "must be a plain prefix" -f "$ci/httproute-from-ingress-restricted-values.yaml" --set 'httproute.restrictedPaths.paths={/x(.*)}'
 refuse "no parentRefs" "set httproute.parentRefs" "${base[@]}" --set 'httproute.parentRefs=null'
 exit $fail
