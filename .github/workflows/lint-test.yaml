@@ -67,6 +67,12 @@ jobs:
             helm template auth charts/auth -n auth -f "$f" > /dev/null
           done
           bash hack/check-gateway-base.sh
+          # app: Gateway API routes (httproute.fromIngress) need CRDs the kind cluster does not have.
+          helm dependency build charts/app
+          for f in charts/app/ci/render-only/*-values.yaml; do
+            echo "== $f"; helm lint charts/app -f "$f"
+          done
+          bash hack/check-app-httproute.sh
 
       - name: Create docker config.json
         shell: bash

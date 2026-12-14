@@ -1,0 +1,15 @@
+# Render-only (Gateway API and Envoy Gateway CRDs are not in the kind cluster of ct install): linted and
+# checked by hack/check-app-httproute.sh.
+service: {name: grpc, externalPort: 50051}
+ingress:
+  enabled: true
+  host: grpc.example.com
+  path: /
+  annotations:
+    nginx.ingress.kubernetes.io/backend-protocol: GRPC
+httproute:
+  enabled: true
+  fromIngress: true
+  parentRefs:
+    - name: eg
+      namespace: envoy-gateway-system
