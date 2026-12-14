@@ -654,6 +654,11 @@ authEmail:
   # per-flow subjects (e.g. "Votre code de connexion <brandName>", the
   # address-changed alert has its own subject, etc.).
   subject: ""
+  # Optional subject per flow, above `subject`. Keys: login_code,
+  # registration_code, recovery_code, verification_code, recovery_code_invalid,
+  # verification_code_invalid, verifiable_address_changed. A missing key keeps
+  # `subject`, then the built-in subject of that flow.
+  subjects: {}
 
 # =============================================================================
 # Oathkeeper - API Gateway (Ory)
