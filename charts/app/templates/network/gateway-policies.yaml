@@ -38,7 +38,9 @@ spec:
     exposeHeaders:
       {{- include "app.gateway.list" $expose | nindent 6 }}
     {{- end }}
-    allowCredentials: {{ eq $credentials "true" }}
+    {{- /* nginx answers an origin of * with "Access-Control-Allow-Origin: *", which browsers refuse with
+    credentials; Envoy would echo the caller's origin instead, so credentials stay off with *. */}}
+    allowCredentials: {{ and (eq $credentials "true") (not (regexMatch `(^|,)\s*\*\s*(,|$)` $origins)) }}
     maxAge: {{ if lt $maxAge 100000 }}{{ $maxAge }}s{{ else }}{{ div $maxAge 60 }}m{{ end }}
   {{- end }}
   {{- if $allow }}
