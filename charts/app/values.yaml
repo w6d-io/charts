@@ -274,6 +274,14 @@ httproute:
   dns: false
   # With fromIngress: whole-request timeout of each rule (Envoy's default is 15s).
   timeout: 60s
+  # With fromIngress: paths of the host that only some client addresses reach (what a second Ingress
+  # with whitelist-source-range did). A route of its own, longer prefixes win over the main route;
+  # deny by default, allow the CIDRs (a list or a comma-separated string). Plain prefixes only.
+  restrictedPaths:
+    paths: []
+    # - /metrics
+    # - /swagger
+    allow: []
   labels: {}
   annotations: {}
   host: ''
