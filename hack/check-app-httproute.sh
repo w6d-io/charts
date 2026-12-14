@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# app: httproute.fromIngress translates the ingress values. Renders ci/render-only/httproute-from-ingress-*
+# and checks the result (in yq `|` binds tighter than `and`: the right-hand side of the pipe is parenthesised), then checks that what has no translation fails the render with its message.
+set -euo pipefail
+chart=$(cd "$(dirname "$0")/../charts/app" && pwd)
+ci="$chart/ci/render-only"
+fail=0
+check() { # name, values file, yq expression that must print "true"
+  local got
+  got=$(helm template t "$chart" -n ns -f "$2" | yq ea "[$3] | all" -)
+  if [ "$got" = "true" ]; then echo "ok   $1"; else echo "FAIL $1: $3"; fail=1; fi
+}
+refuse() { # name, expected message, helm args...
+  local name=$1 msg=$2 out; shift 2
+  if out=$(helm template t "$chart" -n ns "$@" 2>&1); then echo "FAIL $name: rendered"; fail=1
+  elif grep -qF "$msg" <<<"$out"; then echo "ok   $name"; else echo "FAIL $name: $out"; fail=1; fi
+}
+f="$ci/httproute-from-ingress-cors-values.yaml"
+check "cors: route not in DNS, Ingress kept" "$f" 'select(.kind == "HTTPRoute") | .metadata.annotations["external-dns.alpha.kubernetes.io/controller"] == "none", (select(.kind == "Ingress") | length > 0)'
+check "cors: SecurityPolicy merged, origins kept" "$f" 'select(.kind == "SecurityPolicy") | ((.spec.mergeType == "StrategicMerge") and (.spec.cors.allowOrigins[0] == "https://*.app.example.com") and (.spec.cors.exposeHeaders[0] == "*") and (.spec.cors.allowCredentials == true))'
+check "cors: whole-request timeout" "$f" 'select(.kind == "HTTPRoute") | .spec.rules[0].timeouts.request == "60s"'
+f="$ci/httproute-from-ingress-rewrite-values.yaml"
+check "rewrite: /x(/|\$)(.*) + /\$\$2 is a prefix rewrite" "$f" 'select(.kind == "HTTPRoute") | ((.spec.rules[0].matches[0].path.value == "/modules/reports") and (.spec.rules[0].filters[0].urlRewrite.path.replacePrefixMatch == "/"))'
+check "rewrite: no CORS, no SecurityPolicy" "$f" '[select(.kind == "SecurityPolicy")] | length == 0'
+f="$ci/httproute-from-ingress-allowlist-dns-values.yaml"
+check "allowlist: deny by default, CIDRs allowed" "$f" 'select(.kind == "SecurityPolicy") | ((.spec.authorization.defaultAction == "Deny") and (.spec.authorization.rules[0].principal.clientCIDRs[1] == "198.51.100.0/24"))'
+check "dns: route published, no Ingress" "$f" '(select(.kind == "HTTPRoute") | .metadata.annotations == null), ([select(.kind == "Ingress")] | length == 0)'
+f="$ci/httproute-from-ingress-grpc-values.yaml"
+check "grpc: GRPCRoute without request timeout" "$f" '(select(.kind == "GRPCRoute") | .spec.rules[0].backendRefs[0].port == 50051), (select(.kind == "BackendTrafficPolicy") | .spec.timeout.http.requestTimeout == "0s")'
+base=(-f "$ci/httproute-from-ingress-cors-values.yaml")
+refuse "regex path without /\$2" "has no translation" "${base[@]}" --set-string 'ingress.path=/x/(.*)'
+refuse "rewrite other than /\$2" "needs rewrite-target /\$2" "${base[@]}" --set-string 'ingress.path=/m/x(/|$)(.*)' --set-string 'ingress.annotations.nginx\.ingress\.kubernetes\.io/rewrite-target=/$1'
+refuse "GRPCS" "backend-protocol \"GRPCS\"" "${base[@]}" --set-string 'ingress.annotations.nginx\.ingress\.kubernetes\.io/backend-protocol=GRPCS'
+refuse "GRPC with a path" "takes path / only" -f "$ci/httproute-from-ingress-grpc-values.yaml" --set-string ingress.path=/api
+refuse "no parentRefs" "set httproute.parentRefs" "${base[@]}" --set 'httproute.parentRefs=null'
+exit $fail

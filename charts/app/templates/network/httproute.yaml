@@ -1,4 +1,4 @@
-{{- if .Values.httproute.enabled }}
+{{- if and .Values.httproute.enabled (not .Values.httproute.fromIngress) }}
 {{- $fullname := include "app.names.fullname" . -}}
 {{- $svcPort := .Values.service.externalPort -}}
 {{- $host := .Values.httproute.host }}
