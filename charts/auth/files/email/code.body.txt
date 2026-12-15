@@ -2,7 +2,7 @@ Bonjour,
 
 INTRO_TOKEN CODE_TOKEN
 
-Ce code expirera dans 15 minutes.
+Ce code expirera dans EXPIRES_TOKEN minutes.
 
 Important : BRAND_NAME ne vous appellera jamais pour vous demander ce code.
 

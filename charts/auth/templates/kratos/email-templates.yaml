@@ -29,11 +29,17 @@ to publish; the bodies keep only generic copy + tokens.
                    ({{ .LoginCode }} / {{ .RegistrationCode }} / {{ .RecoveryCode }}
                    / {{ .VerificationCode }}), built without a literal "{{" so Helm
                    does not try to evaluate it here.
+  EXPIRES_TOKEN -> (code flows only) {{ .ExpiresInMinutes }}, the code lifespan
+                   Kratos passes to every code template
+                   (selfservice.methods.code.config.lifespan), so the text
+                   always matches the real expiry.
   BRAND_NAME    -> authEmail.brandName
   SUPPORT_EMAIL -> authEmail.supportEmail
 
-Subject is per-flow by default. authEmail.subject, if non-empty, overrides the
-subject for every flow (single global subject escape hatch).
+Subject precedence, per flow: authEmail.subjects.<flow> (keys login_code,
+registration_code, recovery_code, verification_code, recovery_code_invalid,
+verification_code_invalid, verifiable_address_changed), then authEmail.subject
+(single global subject escape hatch), then the built-in per-flow subject.
 
 Wiring (set in the deployed values overlay, NOT here, so the chart is safe by
 default): kratos.kratos.config.courier.template_override_path=/conf/courier-templates
@@ -53,6 +59,8 @@ no ConfigMaps, Kratos defaults.
 {{- $brand := .Values.authEmail.brandName | default "" }}
 {{- $support := .Values.authEmail.supportEmail | default "" }}
 {{- $subjectOverride := .Values.authEmail.subject | default "" }}
+{{- $subjectsByFlow := .Values.authEmail.subjects | default dict }}
+{{- $expiresVar := printf "%s%s .ExpiresInMinutes %s%s" $lb $lb $rb $rb }}
 {{- $header := "" }}
 {{- if $banner }}
 {{-   $header = printf "<img src=\"%s\" alt=\"%s\" width=\"100%%\" style=\"display:block;\">" $banner $brand }}
@@ -69,7 +77,7 @@ no ConfigMaps, Kratos defaults.
 {{- $subjects := dict "login_code" "Votre code de connexion BRAND_NAME" "registration_code" "Bienvenue sur BRAND_NAME — votre code" "recovery_code" "Votre code de récupération BRAND_NAME" "verification_code" "Votre code de vérification BRAND_NAME" }}
 {{- range $type, $codeVar := $codes }}
 {{- $intro := index $intros $type }}
-{{- $subject := $subjectOverride }}
+{{- $subject := index $subjectsByFlow $type | default $subjectOverride }}
 {{- if not $subject }}{{ $subject = index $subjects $type }}{{ end }}
 ---
 apiVersion: v1
@@ -84,9 +92,9 @@ data:
   "email.subject.gotmpl": |-
     {{- $subject | replace "BRAND_NAME" $brand | nindent 4 }}
   "email.body.gotmpl": |-
-    {{- $codeHtml | replace "HEADER_BLOCK" $header | replace "INTRO_TOKEN" $intro | replace "CODE_TOKEN" $codeVar | replace "BRAND_NAME" $brand | replace "SUPPORT_EMAIL" $support | nindent 4 }}
+    {{- $codeHtml | replace "HEADER_BLOCK" $header | replace "INTRO_TOKEN" $intro | replace "CODE_TOKEN" $codeVar | replace "EXPIRES_TOKEN" $expiresVar | replace "BRAND_NAME" $brand | replace "SUPPORT_EMAIL" $support | nindent 4 }}
   "email.body.plaintext.gotmpl": |-
-    {{- $codeText | replace "INTRO_TOKEN" $intro | replace "CODE_TOKEN" $codeVar | replace "BRAND_NAME" $brand | replace "SUPPORT_EMAIL" $support | nindent 4 }}
+    {{- $codeText | replace "INTRO_TOKEN" $intro | replace "CODE_TOKEN" $codeVar | replace "EXPIRES_TOKEN" $expiresVar | replace "BRAND_NAME" $brand | replace "SUPPORT_EMAIL" $support | nindent 4 }}
 {{- end }}
 {{- /* ---- No-code flows: recovery/verification "invalid" + verifiable address changed ---- */}}
 {{- $noCode := list
@@ -102,7 +110,7 @@ data:
 }}
 {{- range $flow := $noCode }}
 {{- $intro := $flow.intro }}
-{{- $subject := $subjectOverride }}
+{{- $subject := index $subjectsByFlow ($flow.name | replace "-" "_") | default $subjectOverride }}
 {{- if not $subject }}{{ $subject = $flow.subject }}{{ end }}
 ---
 apiVersion: v1
