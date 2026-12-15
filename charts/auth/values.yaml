@@ -1655,7 +1655,8 @@ jinbe:
   # header fallback was removed), but limiting peer connectivity prevents
   # rogue/compromised pods in the namespace from hitting admin endpoints
   # without first going through oathkeeper. Allowed peers by default:
-  # oathkeeper, opal-server, opal-client, admin-ui (when enabled).
+  # oathkeeper, opal-server, opal-client, and when enabled admin-ui, mcp,
+  # kratosLoginUi (sign-in protection) and Kratos (webhooks).
   # Set `enabled: false` if your CNI doesn't support NetworkPolicy.
   networkPolicy:
     enabled: true
