@@ -12,6 +12,9 @@
     - OPAL server pods              (datasource pulls)
     - OPAL client pods              (data fetch)
     - Admin UI (kuma) pods          (when adminUi.enabled)
+    - auth-mcp pods                 (when mcp.enabled)
+    - Kratos login UI pods          (when kratosLoginUi.enabled)
+    - Kratos pods                   (when kratos.enabled; webhooks)
     - Optionally extra peers via .Values.jinbe.networkPolicy.extraIngress
 
   Kubelet HTTP probes originate from the node and are NOT subject to pod
@@ -66,6 +69,21 @@ spec:
         - podSelector:
             matchLabels:
               {{- include "auth.mcp.selectorLabels" . | nindent 14 }}
+        {{- end }}
+        # login-ui reads the sign-in protection (/api/sign-in-protection):
+        # without it every sign-in fails with captcha_missing.
+        {{- if .Values.kratosLoginUi.enabled }}
+        - podSelector:
+            matchLabels:
+              {{- include "auth.kratosLoginUi.selectorLabels" . | nindent 14 }}
+        {{- end }}
+        # Kratos calls the jinbe webhooks (/api/webhooks/kratos[/guard]) on
+        # sign-up and sign-in. Ory subchart labels: name is the subchart name.
+        {{- if .Values.kratos.enabled }}
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ .Values.kratos.nameOverride | default "kratos" }}
+              app.kubernetes.io/instance: {{ .Release.Name }}
         {{- end }}
         {{- with .Values.jinbe.networkPolicy.extraIngress }}
         {{- toYaml . | nindent 8 }}

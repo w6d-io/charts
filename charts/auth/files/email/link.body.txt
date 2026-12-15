@@ -1,0 +1,14 @@
+Bonjour,
+
+INTRO_TOKEN
+
+ACTION_LABEL : LINK_TOKEN
+
+Ce lien est valable pour une durée limitée et ne fonctionne qu'une seule fois.
+
+Important : BRAND_NAME ne vous demandera jamais de lui transmettre ce lien.
+
+Cordialement,
+L'équipe BRAND_NAME
+
+Besoin d'aide ? SUPPORT_EMAIL

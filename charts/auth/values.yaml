@@ -12,6 +12,12 @@ global:
   # authDomain: auth.example.com
   # Override if app domain differs from app.<domain>
   # appDomain: app.example.com
+  # More names the auth and app hosts answer on, next to authDomain / appDomain (e.g. a rename served
+  # under both names for a while): jinbe's built-in rules match them too (AUTH_DOMAIN_ALIASES /
+  # APP_DOMAIN_ALIASES), and they join the platform HTTPRoute hostnames, the reserved hosts, the
+  # default CORS_ORIGIN and the default captcha hostnames. Empty: the canonical names only.
+  authDomainAliases: []
+  appDomainAliases: []
   imagePullSecrets: []
 
   # Vault configuration (Banzai Cloud) - annotations auto-injected when enabled
@@ -28,6 +34,84 @@ global:
     webhook:
       secret: vault:secret/data/auth#KRATOS_WEBHOOK_SECRET
       url: http://{{ .Release.Name }}-jinbe:8080/api/webhooks/kratos
+
+  # Branded Kratos e-mails, one switch (under global: the Kratos subchart sees only
+  # .Values.global in its tpl). Off by default: no ConfigMaps, Kratos built-in mails.
+  # When enabled the chart:
+  #   - renders the courier template ConfigMaps from the active profile (code family:
+  #     login/registration/recovery/verification code + the invalid/address-changed
+  #     notices; link family: recovery/valid + verification/valid), keys missing in the
+  #     profile fall back to authEmail.*; names {authEmail.configMapPrefix}-*;
+  #   - puts in the auth-kratos-webhook-env Secret (envFrom on Kratos and the courier):
+  #     COURIER_TEMPLATE_OVERRIDE_PATH=/conf/courier-templates, COURIER_SMTP_FROM_NAME /
+  #     COURIER_SMTP_FROM_ADDRESS from the profile (only when non-empty), and
+  #     SELFSERVICE_FLOWS_RECOVERY_USE=method (only when method is set).
+  # The overlay still keeps (the subchart does not tpl volumes, and lists replace):
+  #   1. no COURIER_SMTP_FROM_NAME / _ADDRESS entry in kratos.deployment.extraEnv and
+  #      kratos.statefulSet.extraEnv when the profile sets them (an explicit env entry
+  #      beats envFrom), and this entry in both lists, so a profile change rolls the pods:
+  #        - name: AUTH_EMAIL_CHECKSUM
+  #          value: '{{ include "auth.email.checksum" . }}'
+  #   2. one volume + one mount, in kratos.deployment (and kratos.statefulSet if it sets
+  #      its own lists), with <p> = authEmail.configMapPrefix (default <release>-email):
+  #        extraVolumes:
+  #          - name: courier-templates
+  #            projected:
+  #              sources:
+  #                - configMap: {name: <p>-login-code-valid, optional: true, items: [{key: email.subject.gotmpl, path: login_code/valid/email.subject.gotmpl}, {key: email.body.gotmpl, path: login_code/valid/email.body.gotmpl}, {key: email.body.plaintext.gotmpl, path: login_code/valid/email.body.plaintext.gotmpl}]}
+  #                - same for <p>-registration-code-valid -> registration_code/valid,
+  #                  <p>-recovery-code-valid -> recovery_code/valid,
+  #                  <p>-recovery-code-invalid -> recovery_code/invalid AND recovery/invalid,
+  #                  <p>-verification-code-valid -> verification_code/valid,
+  #                  <p>-verification-code-invalid -> verification_code/invalid AND verification/invalid,
+  #                  <p>-verifiable-address-changed -> verifiable_address_changed,
+  #                  <p>-recovery-valid -> recovery/valid, <p>-verification-valid -> verification/valid
+  #        extraVolumeMounts:
+  #          - {name: courier-templates, mountPath: /conf/courier-templates, readOnly: true}
+  #   3. kratos.kratos.config.selfservice.flows.<flow>.use as wanted: method only drives
+  #      the recovery flow, never verification (jinbe mails verification links: keep link).
+  email:
+    enabled: false
+    # Key of `profiles` in use. An unknown key fails the render.
+    profile: stairling
+    # "" (default): the chart sets no recovery `use` (the kratos config value stays).
+    # code | link: SELFSERVICE_FLOWS_RECOVERY_USE, which wins over the config file.
+    method: ""
+    profiles:
+      stairling:
+        brandName: Stairling
+        fromName: Stairling
+        # Must be a verified sender identity. Empty: the sender comes from elsewhere (Vault env).
+        fromAddress: ""
+        supportEmail: support@stairling.com
+        # Public https image for the header (mail clients block data: URIs). Empty: text header.
+        bannerUrl: ""
+        subjects:
+          login_code: Votre code de connexion Stairling
+          registration_code: "Bienvenue chez Stairling : votre code de confirmation"
+          recovery_code: Votre code de récupération Stairling
+          verification_code: Votre code de vérification Stairling
+          recovery_code_invalid: Tentative de récupération de compte
+          verification_code_invalid: Tentative de vérification d'adresse
+          verifiable_address_changed: Votre adresse e-mail a été modifiée
+          recovery_link: Réinitialisez votre mot de passe Stairling
+          verification_link: Confirmez votre adresse e-mail Stairling
+      stairfleet:
+        brandName: Stairfleet
+        fromName: Stairfleet
+        fromAddress: ""
+        supportEmail: ""
+        bannerUrl: ""
+        subjects:
+          login_code: Votre code de connexion Stairfleet
+          registration_code: "Bienvenue chez Stairfleet : votre code de confirmation"
+          recovery_code: Votre code de récupération Stairfleet
+          verification_code: Votre code de vérification Stairfleet
+          recovery_code_invalid: Tentative de récupération de compte
+          verification_code_invalid: Tentative de vérification d'adresse
+          verifiable_address_changed: Votre adresse e-mail a été modifiée
+          recovery_link: Réinitialisez votre mot de passe Stairfleet
+          verification_link: Confirmez votre adresse e-mail Stairfleet
 
 
 nameOverride: ""
@@ -621,7 +705,9 @@ kratos:
 # Kratos mounts as courier template overrides. Disabled by default: leaving this
 # off means Kratos uses its built-in default emails (safe, no ConfigMaps).
 #
-# To ENABLE in a values overlay you must set THREE things together (kept in the
+# Prefer global.email (one switch, profiles, sender and template path wired by
+# the chart): authEmail.* then only fills keys the active profile leaves empty.
+# Older switch: to ENABLE in a values overlay you must set THREE things together (kept in the
 # overlay, not here, so the chart is inert by default):
 #   1. authEmail.enabled: true (+ bannerUrl / brandName / subject below)
 #   2. kratos.kratos.config.courier.template_override_path: /conf/courier-templates
@@ -635,6 +721,11 @@ authEmail:
   # Mount them via kratos.statefulSet/deployment extraVolumes+extraVolumeMounts
   # under courier.template_override_path. Disabled -> Kratos built-in defaults.
   enabled: false
+  # Name prefix of the template ConfigMaps (authEmail.enabled or global.email.enabled):
+  # <prefix>-login-code-valid, <prefix>-recovery-code-invalid, ... Empty -> <release>-email
+  # (unchanged names). Set it where <release>-email-* ConfigMaps already exist outside this
+  # release, so the release does not adopt and overwrite them.
+  configMapPrefix: ""
   # Public https URL of the banner image. Must be reachable by the recipient's
   # mail client (email clients block data: URIs). Empty -> a text brand header
   # is used instead of an <img>.
@@ -648,6 +739,11 @@ authEmail:
   # per-flow subjects (e.g. "Votre code de connexion <brandName>", the
   # address-changed alert has its own subject, etc.).
   subject: ""
+  # Optional subject per flow, above `subject`. Keys: login_code,
+  # registration_code, recovery_code, verification_code, recovery_code_invalid,
+  # verification_code_invalid, verifiable_address_changed. A missing key keeps
+  # `subject`, then the built-in subject of that flow.
+  subjects: {}
 
 # =============================================================================
 # Oathkeeper - API Gateway (Ory)
@@ -659,6 +755,21 @@ authEmail:
 # {{ "{{" }} ... {{ "}}" }} to survive the tpl pass.
 oathkeeper:
   enabled: true
+
+  # w6d build of Oathkeeper: upstream v26.2.0 + ory/oathkeeper#1269, which keeps
+  # the trailing slash stock v26.2.0 strips (ory/oathkeeper#1266: /app/ -> /app
+  # -> 301 loop). The subchart prefixes image.registry to the init image too
+  # (ghcr.io/busybox does not exist), so the init container uses the same
+  # alpine-based image (it has the sh/touch/chmod the init command needs).
+  # An overlay that overrides only `tag` (e.g. an older oryd/oathkeeper digest)
+  # must also set registry/repository/initContainer back to docker.io/oryd.
+  image:
+    registry: ghcr.io
+    repository: w6d-io/oathkeeper
+    tag: v26.2.0-w6d.1
+    initContainer:
+      repository: w6d-io/oathkeeper
+      tag: v26.2.0-w6d.1
 
   # rules-sync sidecar — hot-reload Oathkeeper access rules with NO restart / NO GitOps.
   # A blocking init does the first fetch of jinbe's rules into a shared emptyDir file
@@ -1372,6 +1483,10 @@ opal:
         capabilities:
           drop: ["ALL"]
 
+    # Tracebacks without local variable values (loguru diagnose), which can hold tokens and RBAC data.
+    extraEnv:
+      OPAL_LOG_DIAGNOSE: "false"
+
   client:
     port: 7000
     opaPort: 8181
@@ -1400,6 +1515,26 @@ opal:
       failureThreshold: 60               # 60 * 5s = 5 min before pod is killed
       periodSeconds: 5
 
+    # jinbe's data source entries carry no token: they name this fetch provider, which
+    # adds the client's own OPAL_CLIENT_TOKEN when it fetches from these origins.
+    # The origin of jinbe's JINBE_INTERNAL_URL must be listed: the render checks a literal one.
+    clientTokenFetcher:
+      enabled: true
+      allowedOrigins:
+        - "http://{{ .Release.Name }}-jinbe:8080"
+        - "http://{{ .Release.Name }}-jinbe.{{ .Release.Namespace }}:8080"
+        - "http://{{ .Release.Name }}-jinbe.{{ .Release.Namespace }}.svc:8080"
+        - "http://{{ .Release.Name }}-jinbe.{{ .Release.Namespace }}.svc.cluster.local:8080"
+
+    # Read jinbe's manifest (opal.server.dataConfigSources.external_source_url) with the bearer
+    # token instead of following opal-server's redirect, which carries the token as ?token=.
+    directManifest:
+      enabled: true
+
+    # Tracebacks without local variable values (loguru diagnose), which can hold tokens and RBAC data.
+    extraEnv:
+      OPAL_LOG_DIAGNOSE: "false"
+
 # =============================================================================
 # Jinbe - RBAC API & OPA Bundle Server
 # =============================================================================
@@ -1424,6 +1559,7 @@ jinbe:
   #   --set jinbe.image.tag=latest
   image:
     repository: ghcr.io/w6d-io/jinbe
+    tag: sha-8be6a7f
     pullPolicy: IfNotPresent
 
   service:
@@ -1620,7 +1756,8 @@ jinbe:
   # header fallback was removed), but limiting peer connectivity prevents
   # rogue/compromised pods in the namespace from hitting admin endpoints
   # without first going through oathkeeper. Allowed peers by default:
-  # oathkeeper, opal-server, opal-client, admin-ui (when enabled).
+  # oathkeeper, opal-server, opal-client, and when enabled admin-ui, mcp,
+  # kratosLoginUi (sign-in protection) and Kratos (webhooks).
   # Set `enabled: false` if your CNI doesn't support NetworkPolicy.
   networkPolicy:
     enabled: true
@@ -1772,7 +1909,7 @@ opaAuthzProxy:
 # Kratos Login UI
 # =============================================================================
 kratosLoginUi:
-  # Public image at ghcr.io/w6d-io/kratos-login-ui:v0.2.0. Enabled by
+  # Public image at ghcr.io/w6d-io/kratos-login-ui. Enabled by
   # default — the Oathkeeper rule `selfservice-ui` upstream points at
   # this Service, so auth/registration UI flows require it running.
   enabled: true
@@ -1781,7 +1918,7 @@ kratosLoginUi:
   image:
     repository: ghcr.io/w6d-io/kratos-login-ui
     pullPolicy: IfNotPresent
-    tag: "v0.2.0"
+    tag: sha-cfb9b27
 
   branding:
     appName: "My App"
@@ -2039,7 +2176,7 @@ adminUi:
   replicaCount: 1
   image:
     repository: ghcr.io/w6d-io/kuma
-    tag: v2.10.0
+    tag: sha-45d4e1a
     pullPolicy: IfNotPresent
   env:
     # API_BASE → the SPA's API origin. Empty = same-origin (kuma is served
@@ -2197,7 +2334,7 @@ gatekit:
   replicaCount: 2
   image:
     repository: ghcr.io/w6d-io/gatekit
-    tag: ""          # REQUIRED when enabled (no published release yet)
+    tag: sha-f05d2ec@sha256:7ba4b87fd975b2eafc297841a658ab4c2a72bc6a1996ce4fe42e77f869e5bfee
     pullPolicy: IfNotPresent
   service:
     port: 8080
@@ -2266,7 +2403,7 @@ mcp:
   replicaCount: 2
   image:
     repository: ghcr.io/w6d-io/auth-mcp
-    tag: ""           # REQUIRED when enabled (no published release yet)
+    tag: sha-b0e523a
     pullPolicy: IfNotPresent
   serviceAccount:
     name: auth-mcp    # jinbe's DELEGATED_ACTOR_SUBJECTS names it
@@ -2281,6 +2418,13 @@ mcp:
   tokenReviewBinding: true
   networkPolicy:
     enabled: true
+    # extraEgress: NetworkPolicyEgressRule entries appended to the egress rules. auth-mcp checks
+    # the public OAuth issuer (<issuer>/.well-known/oauth-authorization-server) at start; allow
+    # the gateway pods it resolves to, e.g.
+    #   - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: envoy-gateway-system}},
+    #           podSelector: {matchLabels: {gateway.envoyproxy.io/owning-gateway-name: eg}}}]
+    #     ports: [{protocol: TCP, port: 10443}]
+    extraEgress: []
   # Gateway API attachment (to the Oathkeeper proxy Service), e.g.
   #   parentRefs: [{kind: ListenerSet, name: zone-example, sectionName: https}]
   httpRoute:

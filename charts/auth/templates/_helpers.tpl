@@ -261,6 +261,14 @@ Bootstrap-only env (ADMIN_EMAIL/PASSWORD/NAME) is gated by
   value: {{ .Values.jinbe.env.AUTH_DOMAIN | default (include "auth.authDomain" .) | quote }}
 - name: APP_DOMAIN
   value: {{ .Values.jinbe.env.APP_DOMAIN | default (include "auth.appDomain" .) | quote }}
+{{- with .Values.global.authDomainAliases }}
+- name: AUTH_DOMAIN_ALIASES
+  value: {{ join "," . | quote }}
+{{- end }}
+{{- with .Values.global.appDomainAliases }}
+- name: APP_DOMAIN_ALIASES
+  value: {{ join "," . | quote }}
+{{- end }}
 # The login-ui page an organization invitation link opens (jinbe appends ?token=…).
 - name: INVITATION_URL
   value: {{ .Values.jinbe.env.INVITATION_URL | default (printf "https://%s/invitation" (include "auth.authDomain" .)) | quote }}
@@ -315,6 +323,35 @@ the deployer explicitly serves the jinbe API on its own domain. */}}
 {{- end }}
 
 {{/*
+"true" when opal-client runs the fetch provider that adds its own token to jinbe's data
+fetches, so jinbe's entries can name it. Same condition as the provider in charts/opal.
+*/}}
+{{- define "auth.opal.clientTokenFetcher.on" -}}
+{{- if and .Values.opal.enabled (ne .Values.opal.client.enabled false) .Values.opal.client.clientTokenFetcher .Values.opal.client.clientTokenFetcher.enabled }}true{{- end }}
+{{- end }}
+
+{{/*
+Fails the render when jinbe's JINBE_INTERNAL_URL (extraEnv, then env, then the default) is a
+literal URL whose origin is not in opal.client.clientTokenFetcher.allowedOrigins: opal-client
+would fetch jinbe's data without its token and get 401. A vault: reference is not checked.
+*/}}
+{{- define "auth.opal.clientTokenFetcher.checkOrigin" -}}
+{{- $url := get (.Values.jinbe.extraEnv | default dict) "JINBE_INTERNAL_URL" | default .Values.jinbe.env.JINBE_INTERNAL_URL | default (printf "http://%s:%s" (include "auth.jinbe.fullname" .) (.Values.jinbe.service.port | toString)) | toString }}
+{{- if and (contains "://" $url) (not (contains "vault:" $url)) }}
+{{- $u := urlParse $url }}
+{{- $origin := printf "%s://%s" (lower $u.scheme) (lower $u.host) }}
+{{- $allowed := list }}
+{{- range $o := splitList "," (tpl (join "," .Values.opal.client.clientTokenFetcher.allowedOrigins) .) }}
+{{- $p := urlParse (trim $o) }}
+{{- $allowed = append $allowed (printf "%s://%s" (lower $p.scheme) (lower $p.host)) }}
+{{- end }}
+{{- if not (has $origin $allowed) }}
+{{- fail (printf "auth: jinbe's JINBE_INTERNAL_URL origin %s is not in opal.client.clientTokenFetcher.allowedOrigins (%s): opal-client would fetch jinbe's data without its token and get 401" $origin (join ", " $allowed)) }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
 Jinbe runtime-only env — additions on top of auth.jinbe.env that the
 API server needs but the Bootstrap Job does NOT. Included by deployment.yaml.
 */}}
@@ -331,6 +368,14 @@ log per burst) */}}
 - name: OPAL_SERVER_URL
   value: {{ .Values.jinbe.env.OPAL_SERVER_URL | default (printf "http://%s-opal-server:7002" .Release.Name) | quote }}
 {{- end }}
+{{- /* data source entries name opal-client's fetch provider instead of carrying its token */}}
+{{- if include "auth.opal.clientTokenFetcher.on" . }}
+{{- include "auth.opal.clientTokenFetcher.checkOrigin" . }}
+{{- end }}
+{{- if and (include "auth.opal.clientTokenFetcher.on" .) (not (hasKey (.Values.jinbe.extraEnv | default dict) "OPAL_DATA_FETCHER")) }}
+- name: OPAL_DATA_FETCHER
+  value: "ClientTokenFetchProvider"
+{{- end }}
 - name: OPA_AUTHZ_REMOTE
   value: {{ .Values.jinbe.env.OPA_AUTHZ_REMOTE | default (printf "http://%s:%s/v1/data/rbac/allow" (include "auth.opaAuthzProxy.fullname" .) (.Values.opaAuthzProxy.service.port | toString)) | quote }}
 - name: SERVICE_DEFAULT_NAMESPACE
@@ -340,7 +385,7 @@ log per burst) */}}
 - name: SERVICE_DEFAULT_PORT
   value: {{ .Values.jinbe.env.SERVICE_DEFAULT_PORT | default "8080" | quote }}
 - name: CORS_ORIGIN
-  value: {{ .Values.jinbe.env.CORS_ORIGIN | default (printf "https://%s,https://%s" (include "auth.appDomain" .) (include "auth.authDomain" .)) | quote }}
+  value: {{ .Values.jinbe.env.CORS_ORIGIN | default (include "auth.jinbe.defaultCorsOrigin" .) | quote }}
 - name: ENABLE_SWAGGER
   value: {{ .Values.jinbe.env.ENABLE_SWAGGER | default "false" | quote }}
 # Shared secret authenticating the Kratos web_hook that POSTs auth events to
@@ -356,6 +401,16 @@ log per burst) */}}
 {{/*
 Auth domain
 */}}
+{{/*
+jinbe's default CORS_ORIGIN: the app and auth hosts, then every alias of them (global.appDomainAliases,
+global.authDomainAliases).
+*/}}
+{{- define "auth.jinbe.defaultCorsOrigin" -}}
+{{- $cors := list (printf "https://%s" (include "auth.appDomain" .)) (printf "https://%s" (include "auth.authDomain" .)) -}}
+{{- range concat (.Values.global.appDomainAliases | default list) (.Values.global.authDomainAliases | default list) }}{{ $o := printf "https://%s" . }}{{ if not (has $o $cors) }}{{ $cors = append $cors $o }}{{ end }}{{ end -}}
+{{- join "," $cors -}}
+{{- end }}
+
 {{- define "auth.authDomain" -}}
 {{- printf "%s" (.Values.global.authDomain | default (printf "auth.%s" .Values.global.domain)) }}
 {{- end }}
