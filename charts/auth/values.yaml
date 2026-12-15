@@ -35,6 +35,84 @@ global:
       secret: vault:secret/data/auth#KRATOS_WEBHOOK_SECRET
       url: http://{{ .Release.Name }}-jinbe:8080/api/webhooks/kratos
 
+  # Branded Kratos e-mails, one switch (under global: the Kratos subchart sees only
+  # .Values.global in its tpl). Off by default: no ConfigMaps, Kratos built-in mails.
+  # When enabled the chart:
+  #   - renders the courier template ConfigMaps from the active profile (code family:
+  #     login/registration/recovery/verification code + the invalid/address-changed
+  #     notices; link family: recovery/valid + verification/valid), keys missing in the
+  #     profile fall back to authEmail.*; names {authEmail.configMapPrefix}-*;
+  #   - puts in the auth-kratos-webhook-env Secret (envFrom on Kratos and the courier):
+  #     COURIER_TEMPLATE_OVERRIDE_PATH=/conf/courier-templates, COURIER_SMTP_FROM_NAME /
+  #     COURIER_SMTP_FROM_ADDRESS from the profile (only when non-empty), and
+  #     SELFSERVICE_FLOWS_RECOVERY_USE=method (only when method is set).
+  # The overlay still keeps (the subchart does not tpl volumes, and lists replace):
+  #   1. no COURIER_SMTP_FROM_NAME / _ADDRESS entry in kratos.deployment.extraEnv and
+  #      kratos.statefulSet.extraEnv when the profile sets them (an explicit env entry
+  #      beats envFrom), and this entry in both lists, so a profile change rolls the pods:
+  #        - name: AUTH_EMAIL_CHECKSUM
+  #          value: '{{ include "auth.email.checksum" . }}'
+  #   2. one volume + one mount, in kratos.deployment (and kratos.statefulSet if it sets
+  #      its own lists), with <p> = authEmail.configMapPrefix (default <release>-email):
+  #        extraVolumes:
+  #          - name: courier-templates
+  #            projected:
+  #              sources:
+  #                - configMap: {name: <p>-login-code-valid, optional: true, items: [{key: email.subject.gotmpl, path: login_code/valid/email.subject.gotmpl}, {key: email.body.gotmpl, path: login_code/valid/email.body.gotmpl}, {key: email.body.plaintext.gotmpl, path: login_code/valid/email.body.plaintext.gotmpl}]}
+  #                - same for <p>-registration-code-valid -> registration_code/valid,
+  #                  <p>-recovery-code-valid -> recovery_code/valid,
+  #                  <p>-recovery-code-invalid -> recovery_code/invalid AND recovery/invalid,
+  #                  <p>-verification-code-valid -> verification_code/valid,
+  #                  <p>-verification-code-invalid -> verification_code/invalid AND verification/invalid,
+  #                  <p>-verifiable-address-changed -> verifiable_address_changed,
+  #                  <p>-recovery-valid -> recovery/valid, <p>-verification-valid -> verification/valid
+  #        extraVolumeMounts:
+  #          - {name: courier-templates, mountPath: /conf/courier-templates, readOnly: true}
+  #   3. kratos.kratos.config.selfservice.flows.<flow>.use as wanted: method only drives
+  #      the recovery flow, never verification (jinbe mails verification links: keep link).
+  email:
+    enabled: false
+    # Key of `profiles` in use. An unknown key fails the render.
+    profile: stairling
+    # "" (default): the chart sets no recovery `use` (the kratos config value stays).
+    # code | link: SELFSERVICE_FLOWS_RECOVERY_USE, which wins over the config file.
+    method: ""
+    profiles:
+      stairling:
+        brandName: Stairling
+        fromName: Stairling
+        # Must be a verified sender identity. Empty: the sender comes from elsewhere (Vault env).
+        fromAddress: ""
+        supportEmail: support@stairling.com
+        # Public https image for the header (mail clients block data: URIs). Empty: text header.
+        bannerUrl: ""
+        subjects:
+          login_code: Votre code de connexion Stairling
+          registration_code: "Bienvenue chez Stairling : votre code de confirmation"
+          recovery_code: Votre code de récupération Stairling
+          verification_code: Votre code de vérification Stairling
+          recovery_code_invalid: Tentative de récupération de compte
+          verification_code_invalid: Tentative de vérification d'adresse
+          verifiable_address_changed: Votre adresse e-mail a été modifiée
+          recovery_link: Réinitialisez votre mot de passe Stairling
+          verification_link: Confirmez votre adresse e-mail Stairling
+      stairfleet:
+        brandName: Stairfleet
+        fromName: Stairfleet
+        fromAddress: ""
+        supportEmail: ""
+        bannerUrl: ""
+        subjects:
+          login_code: Votre code de connexion Stairfleet
+          registration_code: "Bienvenue chez Stairfleet : votre code de confirmation"
+          recovery_code: Votre code de récupération Stairfleet
+          verification_code: Votre code de vérification Stairfleet
+          recovery_code_invalid: Tentative de récupération de compte
+          verification_code_invalid: Tentative de vérification d'adresse
+          verifiable_address_changed: Votre adresse e-mail a été modifiée
+          recovery_link: Réinitialisez votre mot de passe Stairfleet
+          verification_link: Confirmez votre adresse e-mail Stairfleet
+
 
 nameOverride: ""
 fullnameOverride: ""
@@ -627,7 +705,9 @@ kratos:
 # Kratos mounts as courier template overrides. Disabled by default: leaving this
 # off means Kratos uses its built-in default emails (safe, no ConfigMaps).
 #
-# To ENABLE in a values overlay you must set THREE things together (kept in the
+# Prefer global.email (one switch, profiles, sender and template path wired by
+# the chart): authEmail.* then only fills keys the active profile leaves empty.
+# Older switch: to ENABLE in a values overlay you must set THREE things together (kept in the
 # overlay, not here, so the chart is inert by default):
 #   1. authEmail.enabled: true (+ bannerUrl / brandName / subject below)
 #   2. kratos.kratos.config.courier.template_override_path: /conf/courier-templates
@@ -641,6 +721,11 @@ authEmail:
   # Mount them via kratos.statefulSet/deployment extraVolumes+extraVolumeMounts
   # under courier.template_override_path. Disabled -> Kratos built-in defaults.
   enabled: false
+  # Name prefix of the template ConfigMaps (authEmail.enabled or global.email.enabled):
+  # <prefix>-login-code-valid, <prefix>-recovery-code-invalid, ... Empty -> <release>-email
+  # (unchanged names). Set it where <release>-email-* ConfigMaps already exist outside this
+  # release, so the release does not adopt and overwrite them.
+  configMapPrefix: ""
   # Public https URL of the banner image. Must be reachable by the recipient's
   # mail client (email clients block data: URIs). Empty -> a text brand header
   # is used instead of an <img>.
