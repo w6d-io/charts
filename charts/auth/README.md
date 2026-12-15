@@ -294,7 +294,7 @@ Every key the chart can read. Paths follow the minimal example: one path, `secre
 | `REDIS_BROADCAST_URL` | OPAL server (`default`) | `opal.server.broadcastUri` | `redis://:<REDIS_PASSWORD>@auth-redis-master:6379` | `uvicornWorkers > 1` |
 | `OPAL_AUTH_PRIVATE_KEY`, `OPAL_AUTH_PUBLIC_KEY` | OPAL server; public key also on opal-client (`default`) | `opal.server.extraEnv`, `opal.client.extraEnv` | `ssh-keygen -t rsa -b 4096 -m pem`; private key with `\n` → `_` | always |
 | `OPAL_AUTH_MASTER_TOKEN` | OPAL server (`default`) | `opal.server.extraEnv` | `openssl rand -hex 32` | always |
-| `OPAL_CLIENT_JWT` | opal-client `OPAL_CLIENT_TOKEN`, OPAL server wait-for-data-source, jinbe `OPAL_CLIENT_TOKEN` | `opal.client.extraEnv`, `opal.server.waitForDataSource.bearerToken`, `jinbe.extraEnv` | minted, type `client` ([step 5](#5-mint-the-opal-jwts)), 365 d | always |
+| `OPAL_CLIENT_JWT` | opal-client `OPAL_CLIENT_TOKEN` (its fetch provider adds it to jinbe data fetches; data source entries never carry it), OPAL server wait-for-data-source, jinbe `OPAL_CLIENT_TOKEN` | `opal.client.extraEnv`, `opal.server.waitForDataSource.bearerToken`, `jinbe.extraEnv` | minted, type `client` ([step 5](#5-mint-the-opal-jwts)), 365 d | always |
 | `OPAL_SERVER_JWT` | jinbe `OPAL_SERVER_TOKEN` (`auth-jinbe`) | `jinbe.extraEnv` | minted, type `datasource`, 365 d | always |
 | `OPA_ROOT_TOKEN` | opal-client `OPAL_POLICY_STORE_AUTH_TOKEN` (OPA inherits it); jinbe `OPA_TOKEN` | `opal.client.extraEnv`, `jinbe.extraEnv` | `openssl rand -hex 32` (>= 32, the `system.authz` rule) | always |
 | `OPA_DECISION_TOKEN` | opal-client env (OPA's `system.authz`); opa-authz-proxy `OPA_TOKEN` (`default`) | `opal.client.extraEnv`, `opaAuthzProxy.opaToken` | `openssl rand -hex 32` (>= 32) | role headers |
@@ -607,9 +607,12 @@ The keys most installs touch, grouped by component. Everything else is documente
 | Key | Default | Notes |
 |---|---|---|
 | `global.domain` / `authDomain` / `appDomain` | `example.com` / `auth.<domain>` / `app.<domain>` | Drive jinbe, kuma and the gateway hosts. Kratos and login-ui URLs are set separately. |
+| `global.authDomainAliases` / `appDomainAliases` | `[]` | More names the auth and app hosts answer on (a rename served under both names): jinbe `AUTH_DOMAIN_ALIASES` / `APP_DOMAIN_ALIASES` (built-in rules match them), platform HTTPRoute hostnames, reserved hosts, default `CORS_ORIGIN` and default captcha hostnames. Kratos and login-ui lists are set separately. |
 | `global.vault.{enabled,address,role,envFromPath}` | off | vault-env annotations on jinbe (Deployment and bootstrap). |
 | `global.audit.webhook.secret` | `vault:secret/data/auth#KRATOS_WEBHOOK_SECRET` | Kratos → jinbe hook secret. |
 | `global.jinbeRevision` | `""` | Rolls the OPAL server when jinbe changes. |
+| `global.email.{enabled,profile,method,profiles.*}` | off, `stairling`, `""` | Branded Kratos e-mails from one profile: see [E-mail](#e-mail). |
+| `authEmail.configMapPrefix` | `""` (`<release>-email`) | Name prefix of the e-mail template ConfigMaps, to avoid taking over hand-made `<release>-email-*` ones. |
 | `kratos.deployment.extraEnv`, `kratos.statefulSet.extraEnv` | bundled DSN | `DSN`, `COURIER_SMTP_*` as vault refs. |
 | `kratos.kratos.config.*` | example.com URLs | `serve.public.base_url`, `cors`, `session.cookie.domain`, `selfservice.*` URLs, `secrets`. |
 | `kratos.adminAuth.{enabled,token}` | off | Token sidecar in front of the Kratos admin API. |
@@ -627,6 +630,9 @@ The keys most installs touch, grouped by component. Everything else is documente
 | `kratosLoginUi.{kratos.browserUrl,redirects.*,consoleUrl,branding.*}` | example.com | login-ui URLs and branding. |
 | `opal.server.{policyRepoUrl,policyRepoMainBranch,extraEnv,podAnnotations,waitForDataSource.bearerToken}` | w6d policies, `main` | |
 | `opal.client.{extraEnv,podAnnotations,opaStartupData}` | | OPA token auth and `system.authz`. |
+| `opal.client.clientTokenFetcher.{enabled,allowedOrigins}` | on, the in-cluster names of `<release>-jinbe:8080` | jinbe's data source entries name opal-client's fetch provider (`charts/opal/files`), which adds the client token; entries carry none. The origin of jinbe's `JINBE_INTERNAL_URL` must be listed: the render fails when a literal one (the default included) is not; a `vault:` reference cannot be checked, so compare the hosts of opal-client's `Fetching data from url` log lines first. Re-run `charts/opal/test/fetch-provider/run.sh` on every OPAL bump. |
+| `opal.client.directManifest.enabled` | on | opal-client reads jinbe's manifest (`opal.server.dataConfigSources.external_source_url`) with its bearer token, instead of opal-server's redirect that carries the token as `?token=`. |
+| `opal.{server,client}.extraEnv.OPAL_LOG_DIAGNOSE` | `"false"` | OPAL tracebacks without local variable values (loguru `diagnose`), which can hold tokens and RBAC data. Set `"true"` only to debug. |
 | `opaAuthzProxy.{image.tag,opaToken,opaTokenSecretRef,podAnnotations,automountServiceAccountToken}` | `v0.4.0`, no token | `v0.6.0` or later is needed for `OPA_TOKEN`. |
 | `redis.auth.*`, `redisAuthSecret.vaultRef` | auth off | See the minimal example for the vault-env pod settings. |
 | `postgresqlSimple.{auth.passwordVaultRef,tls.enabled,hba,appRoles}` | | App roles: initdb on an empty volume plus a hook Job. **Required** on a fresh install with app-role DSNs. |
@@ -637,9 +643,26 @@ The keys most installs touch, grouped by component. Everything else is documente
 | `siteOperator.zoneScope` | `true` | `SITE_OPERATOR_ZONES` from `sites.zones`: the operator handles only this release's Zones ([Several releases](#several-releases-on-one-cluster)). |
 | `siteOperator.admission.zoneParams` | `false` | Also read the operator's Zone mirror ConfigMap (Zones created at runtime). |
 | `siteOperator.{enabled,image.tag,gatewayApi,admission.ruleWriters,admission.paramDeleters,installCRDs,installZones}` | off | |
-| `gatekit.{enabled,image.tag}` | off | |
+| `gatekit.{enabled,image.tag,networkPolicy.enabled}` | off, pinned, NP on | NetworkPolicy: only jinbe, site-operator (API) and Prometheus reach gatekit. |
 | `clusterResources.annotations` | `{}` | On every cluster-scoped object. |
 | `observability.serviceMonitors.*` | off | |
+
+### E-mail
+
+`global.email.enabled: true` turns on branded Kratos courier mails, in French, for both code and link
+flows. `global.email.profile` picks one entry of `global.email.profiles` (`stairling`, `stairfleet`, or
+your own): brand name, sender name and address, support address, banner URL and one subject per mail
+(`login_code`, `registration_code`, `recovery_code`, `verification_code`, `recovery_code_invalid`,
+`verification_code_invalid`, `verifiable_address_changed`, `recovery_link`, `verification_link`).
+Keys a profile leaves empty fall back to `authEmail.*`.
+
+The chart renders the template ConfigMaps (`<authEmail.configMapPrefix>-*`) and puts
+`COURIER_TEMPLATE_OVERRIDE_PATH`, the profile sender and, when `global.email.method` is `code` or
+`link`, `SELFSERVICE_FLOWS_RECOVERY_USE` in the `auth-kratos-webhook-env` Secret that Kratos and the
+courier load. `method` only drives recovery: keep verification on `link` when jinbe mails verification
+links. The overlay keeps one projected volume and its mount, an `AUTH_EMAIL_CHECKSUM` extraEnv entry
+(rolls Kratos on a profile change), and no `COURIER_SMTP_FROM_*` extraEnv entry when the profile sets the
+sender. The exact YAML is in the `global.email` comment of [`values.yaml`](values.yaml).
 
 ### Branding (kuma and login-ui)
 

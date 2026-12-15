@@ -1,6 +1,7 @@
 {{- if .Values.client }}
 {{- if ne .Values.client.enabled false  }}
 {{- $nm := include "opal.clientName" . | quote }}
+{{- $fetcher := and .Values.client.clientTokenFetcher .Values.client.clientTokenFetcher.enabled }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -20,9 +21,14 @@ spec:
     metadata:
       labels:
         {{- include "opal.clientLabels" . | nindent 8 }}
-      {{- with .Values.client.podAnnotations }}
+      {{- if or .Values.client.podAnnotations $fetcher }}
       annotations:
+        {{- with .Values.client.podAnnotations }}
         {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- if $fetcher }}
+        checksum/fetch-providers: {{ .Files.Get "files/client_token_fetch_provider.py" | sha256sum }}
+        {{- end }}
       {{- end }}
     spec:
       {{- with .Values.image.client.pullSecrets }}
@@ -37,12 +43,20 @@ spec:
         {{- toYaml .Values.openshift.securityContext | nindent 8 }}
         {{- end }}
       {{- end }}
-      {{- if .Values.client.opaStartupData }}
+      {{- if or .Values.client.opaStartupData $fetcher }}
       volumes:
+        {{- if .Values.client.opaStartupData }}
         - name: opa-startup-data
           configMap:
             name: opa-startup-data
             defaultMode: 0444
+        {{- end }}
+        {{- if $fetcher }}
+        - name: fetch-providers
+          configMap:
+            name: {{ printf "%s-fetch-providers" (include "opal.clientName" .) }}
+            defaultMode: 0444
+        {{- end }}
       {{- end }}
       containers:
         - name: opal-client
@@ -79,6 +93,33 @@ spec:
               value: "False"
             {{- end }}
           {{- end }}
+          {{- if $fetcher }}
+          {{- $extra := .Values.client.extraEnv | default dict }}
+          {{- range $name := list "PYTHONPATH" "OPAL_FETCH_PROVIDER_MODULES" "OPAL_CLIENT_TOKEN_FETCH_ORIGINS" }}
+          {{- if hasKey $extra $name }}
+          {{- fail (printf "opal: client.extraEnv sets %s, which client.clientTokenFetcher sets too" $name) }}
+          {{- end }}
+          {{- end }}
+          {{- if not .Values.client.clientTokenFetcher.allowedOrigins }}
+          {{- fail "opal: client.clientTokenFetcher.allowedOrigins is empty, so the client token would go nowhere" }}
+          {{- end }}
+            - name: PYTHONPATH
+              value: /opt/opal/fetch-providers
+            - name: OPAL_FETCH_PROVIDER_MODULES
+              value: opal_common.fetcher.providers,client_token_fetch_provider
+            - name: OPAL_CLIENT_TOKEN_FETCH_ORIGINS
+              value: {{ tpl (join "," .Values.client.clientTokenFetcher.allowedOrigins) . | quote }}
+          {{- end }}
+          {{- if and .Values.client.directManifest .Values.client.directManifest.enabled }}
+          {{- if not (and .Values.server .Values.server.dataConfigSources .Values.server.dataConfigSources.external_source_url) }}
+          {{- fail "opal: client.directManifest needs server.dataConfigSources.external_source_url" }}
+          {{- end }}
+          {{- if hasKey (.Values.client.extraEnv | default dict) "OPAL_DEFAULT_DATA_SOURCES_CONFIG_URL" }}
+          {{- fail "opal: client.extraEnv sets OPAL_DEFAULT_DATA_SOURCES_CONFIG_URL, which client.directManifest sets too" }}
+          {{- end }}
+            - name: OPAL_DEFAULT_DATA_SOURCES_CONFIG_URL
+              value: {{ tpl .Values.server.dataConfigSources.external_source_url $ | quote }}
+          {{- end }}
           {{- if .Values.client.extraEnv }}
           {{- range $name, $value := .Values.client.extraEnv }}
             - name: {{ $name }}
@@ -92,11 +133,18 @@ spec:
                 name: {{ $name }}
           {{- end }}
           {{- end }}
-          {{- if .Values.client.opaStartupData }}
+          {{- if or .Values.client.opaStartupData $fetcher }}
           volumeMounts:
+            {{- if .Values.client.opaStartupData }}
             - mountPath: /opt/opa/startup-data
               name: opa-startup-data
               readOnly: true
+            {{- end }}
+            {{- if $fetcher }}
+            - mountPath: /opt/opal/fetch-providers
+              name: fetch-providers
+              readOnly: true
+            {{- end }}
           {{- end }}
           readinessProbe:
             httpGet:

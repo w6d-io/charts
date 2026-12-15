@@ -1,6 +1,7 @@
 {{- if and .Values.mcp.enabled .Values.mcp.networkPolicy.enabled }}
 {{/*
-  In: Oathkeeper only (the edge). Out: jinbe and DNS only; auth-mcp has nothing else to call.
+  In: Oathkeeper only (the edge). Out: jinbe and DNS, plus mcp.networkPolicy.extraEgress (e.g. the
+  gateway serving the public OAuth issuer, which auth-mcp checks at start).
   Meshed (networkPolicies.linkerd): also the Linkerd inbound port in and to jinbe, and the Linkerd
   control plane out. DNS: kube-dns plus networkPolicies.dns.extraPeers (e.g. NodeLocal DNSCache).
   Kubelet probes come from the node and are not subject to pod NetworkPolicy.
@@ -60,5 +61,8 @@ spec:
         - { protocol: TCP, port: {{ . }} }
         {{- end }}
     {{- end }}
+    {{- end }}
+    {{- with .Values.mcp.networkPolicy.extraEgress }}
+    {{- toYaml . | nindent 4 }}
     {{- end }}
 {{- end }}
