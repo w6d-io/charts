@@ -19,6 +19,7 @@ f="$ci/httproute-from-ingress-cors-values.yaml"
 check "cors: route not in DNS, Ingress kept" "$f" 'select(.kind == "HTTPRoute") | .metadata.annotations["external-dns.alpha.kubernetes.io/controller"] == "none", (select(.kind == "Ingress") | length > 0)'
 check "cors: SecurityPolicy merged, origins kept" "$f" 'select(.kind == "SecurityPolicy") | ((.spec.mergeType == "StrategicMerge") and (.spec.cors.allowOrigins[0] == "https://*.app.example.com") and (.spec.cors.exposeHeaders[0] == "*") and (.spec.cors.allowCredentials == true))'
 check "cors: whole-request timeout" "$f" 'select(.kind == "HTTPRoute") | .spec.rules[0].timeouts.request == "60s"'
+check "cors: origin * gets no credentials (nginx answers *, browsers refuse it with credentials)" "$ci/httproute-from-ingress-restricted-values.yaml" 'select(.kind == "SecurityPolicy" and (.metadata.name | test("-restricted$") | not)) | ((.spec.cors.allowOrigins[0] == "*") and (.spec.cors.allowCredentials == false))'
 f="$ci/httproute-from-ingress-rewrite-values.yaml"
 check "rewrite: /x(/|\$)(.*) + /\$\$2 is a prefix rewrite" "$f" 'select(.kind == "HTTPRoute") | ((.spec.rules[0].matches[0].path.value == "/modules/reports") and (.spec.rules[0].filters[0].urlRewrite.path.replacePrefixMatch == "/"))'
 check "rewrite: no CORS, no SecurityPolicy" "$f" '[select(.kind == "SecurityPolicy")] | length == 0'
