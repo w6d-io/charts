@@ -1,0 +1,11 @@
+# The app 3.2.0 route keys: the route and the GCPBackendPolicy render as 3.2.0 did.
+service:
+  name: web
+  externalPort: 80
+httproute:
+  enabled: true
+  gateway: example-gateway
+  host: '"*.app.example.com"'
+  path: /modules/web
+  rewrite: true
+  rewritepath: /

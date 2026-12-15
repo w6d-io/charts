@@ -1,4 +1,5 @@
-{{- if and .Values.httproute.enabled (not .Values.httproute.fromIngress) }}
+{{- /* httproute.gateway set: the 3.2.0 keys, rendered by httproute-legacy.yaml */}}
+{{- if and .Values.httproute.enabled (not .Values.httproute.fromIngress) (not .Values.httproute.gateway) }}
 {{- $fullname := include "app.names.fullname" . -}}
 {{- $svcPort := .Values.service.externalPort -}}
 {{- $host := .Values.httproute.host }}

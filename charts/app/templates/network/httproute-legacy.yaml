@@ -1,0 +1,45 @@
+{{- /*
+  The route of app 3.2.0, for values written with its keys (httproute.gateway, host, path, rewrite,
+  rewritepath): same name, parent, backend and filter as 3.2.0 rendered, so raising the chart version
+  leaves those routes unchanged.
+*/}}
+{{- if and .Values.httproute.enabled .Values.httproute.gateway }}
+{{- if .Values.httproute.fromIngress }}
+{{- fail "httproute.gateway (3.2.0 keys) and httproute.fromIngress cannot be combined: unset httproute.gateway and give parentRefs" }}
+{{- end }}
+{{- $name := .Values.service.name -}}
+{{- $svcPort := .Values.service.externalPort -}}
+{{- $host := .Values.httproute.host }}
+---
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: HTTPRoute
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "helper.labels.standard" . | nindent 4 }}
+spec:
+  parentRefs:
+  - name: {{ .Values.httproute.gateway }}
+    namespace: gateway
+  hostnames: 
+  - {{ $host }}
+  rules:
+  - backendRefs:
+    - group: ''
+      kind: Service
+      name: {{ $name }}
+      port: {{ $svcPort }}
+      weight: 1
+    matches:
+    - path:
+        type: PathPrefix
+        value: {{ .Values.httproute.path }}
+    {{- if .Values.httproute.rewrite }}
+    filters:
+    - type: URLRewrite
+      urlRewrite:
+        path:
+          type: ReplacePrefixMatch
+          replacePrefixMatch: {{ .Values.httproute.rewritepath }}
+    {{- end }}
+{{- end }}
