@@ -33,33 +33,52 @@ to publish; the bodies keep only generic copy + tokens.
                    Kratos passes to every code template
                    (selfservice.methods.code.config.lifespan), so the text
                    always matches the real expiry.
-  BRAND_NAME    -> authEmail.brandName
-  SUPPORT_EMAIL -> authEmail.supportEmail
+  BRAND_NAME    -> brandName
+  SUPPORT_EMAIL -> supportEmail
 
-Subject precedence, per flow: authEmail.subjects.<flow> (keys login_code,
+Source of brand/banner/support/subjects: with global.email.enabled, the active
+profile global.email.profiles.<global.email.profile>, each key falling back to
+authEmail.*; otherwise authEmail.* alone (authEmail.enabled, the older switch).
+
+Link family (only with global.email.enabled): recovery/valid and
+verification/valid, from files/email/link.body.*, for flows whose `use` is
+link. LINK_TOKEN -> {{ .RecoveryURL }} / {{ .VerificationURL }}, ACTION_LABEL ->
+the button text. ConfigMaps {prefix}-recovery-valid / -verification-valid.
+
+Subject precedence, per flow: subjects.<flow> (keys login_code,
 registration_code, recovery_code, verification_code, recovery_code_invalid,
-verification_code_invalid, verifiable_address_changed), then authEmail.subject
-(single global subject escape hatch), then the built-in per-flow subject.
+verification_code_invalid, verifiable_address_changed, recovery_link,
+verification_link; profile first, then authEmail.subjects), then
+authEmail.subject (single global subject escape hatch), then the built-in
+per-flow subject.
 
-Wiring (set in the deployed values overlay, NOT here, so the chart is safe by
-default): kratos.kratos.config.courier.template_override_path=/conf/courier-templates
-and kratos.statefulSet / kratos.deployment extraVolumes+extraVolumeMounts to mount
-each ConfigMap at /conf/courier-templates/<type>/<status> (or, for the address
-changed notice, /conf/courier-templates/verifiable_address_changed). Disabled ->
-no ConfigMaps, Kratos defaults.
+ConfigMap names: {prefix}-<type>-valid / {prefix}-<flow>, prefix =
+authEmail.configMapPrefix, default {release}-email.
+
+Wiring: global.email.enabled puts COURIER_TEMPLATE_OVERRIDE_PATH (and the
+profile sender, recovery `use`) in the auth-kratos-webhook-env Secret; the
+overlay keeps the one projected volume + mount documented in values.yaml
+(global.email). With only authEmail.enabled the overlay wires everything.
+Disabled -> no ConfigMaps, Kratos defaults.
 */}}
-{{- if .Values.authEmail.enabled }}
+{{- $ge := .Values.global.email | default dict }}
+{{- if or .Values.authEmail.enabled $ge.enabled }}
+{{- $p := dict }}
+{{- if $ge.enabled }}{{ $p = include "auth.email.profile" . | fromJson }}{{ end }}
+{{- $prefix := include "auth.email.prefix" . }}
 {{- $lb := "{" }}
 {{- $rb := "}" }}
 {{- $codeHtml := .Files.Get "files/email/code.body.html" }}
 {{- $codeText := .Files.Get "files/email/code.body.txt" }}
 {{- $msgHtml := .Files.Get "files/email/message.body.html" }}
 {{- $msgText := .Files.Get "files/email/message.body.txt" }}
-{{- $banner := .Values.authEmail.bannerUrl | default "" }}
-{{- $brand := .Values.authEmail.brandName | default "" }}
-{{- $support := .Values.authEmail.supportEmail | default "" }}
+{{- $linkHtml := .Files.Get "files/email/link.body.html" }}
+{{- $linkText := .Files.Get "files/email/link.body.txt" }}
+{{- $banner := $p.bannerUrl | default .Values.authEmail.bannerUrl | default "" }}
+{{- $brand := $p.brandName | default .Values.authEmail.brandName | default "" }}
+{{- $support := $p.supportEmail | default .Values.authEmail.supportEmail | default "" }}
 {{- $subjectOverride := .Values.authEmail.subject | default "" }}
-{{- $subjectsByFlow := .Values.authEmail.subjects | default dict }}
+{{- $subjectsByFlow := mergeOverwrite (deepCopy (.Values.authEmail.subjects | default dict)) (deepCopy ($p.subjects | default dict)) }}
 {{- $expiresVar := printf "%s%s .ExpiresInMinutes %s%s" $lb $lb $rb $rb }}
 {{- $header := "" }}
 {{- if $banner }}
@@ -83,7 +102,7 @@ no ConfigMaps, Kratos defaults.
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ $.Release.Name }}-email-{{ $type | kebabcase }}-valid
+  name: {{ $prefix }}-{{ $type | kebabcase }}-valid
   namespace: {{ $.Release.Namespace }}
   labels:
     {{- include "auth.labels" $ | nindent 4 }}
@@ -116,7 +135,7 @@ data:
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ $.Release.Name }}-email-{{ $flow.name }}
+  name: {{ $prefix }}-{{ $flow.name }}
   namespace: {{ $.Release.Namespace }}
   labels:
     {{- include "auth.labels" $ | nindent 4 }}
@@ -128,5 +147,40 @@ data:
     {{- $msgHtml | replace "HEADER_BLOCK" $header | replace "INTRO_TOKEN" $intro | replace "BRAND_NAME" $brand | replace "SUPPORT_EMAIL" $support | nindent 4 }}
   "email.body.plaintext.gotmpl": |-
     {{- $msgText | replace "INTRO_TOKEN" $intro | replace "BRAND_NAME" $brand | replace "SUPPORT_EMAIL" $support | nindent 4 }}
+{{- end }}
+{{- /* ---- Link flows (global.email only): recovery/valid + verification/valid ---- */}}
+{{- if $ge.enabled }}
+{{- $links := list
+    (dict "name" "recovery-valid" "key" "recovery_link"
+          "var" (printf "%s%s .RecoveryURL %s%s" $lb $lb $rb $rb)
+          "subject" "Réinitialisez votre mot de passe BRAND_NAME"
+          "label" "Accéder à mon compte"
+          "intro" "Vous avez demandé à récupérer l'accès à votre compte BRAND_NAME. Cliquez sur le bouton ci-dessous pour vous connecter et, si besoin, choisir un nouveau mot de passe.")
+    (dict "name" "verification-valid" "key" "verification_link"
+          "var" (printf "%s%s .VerificationURL %s%s" $lb $lb $rb $rb)
+          "subject" "Confirmez votre adresse e-mail BRAND_NAME"
+          "label" "Confirmer mon adresse"
+          "intro" "Merci de confirmer l'adresse e-mail de votre compte BRAND_NAME en cliquant sur le bouton ci-dessous.")
+}}
+{{- range $flow := $links }}
+{{- $subject := index $subjectsByFlow $flow.key | default $subjectOverride }}
+{{- if not $subject }}{{ $subject = $flow.subject }}{{ end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $prefix }}-{{ $flow.name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "auth.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: kratos-email
+data:
+  "email.subject.gotmpl": |-
+    {{- $subject | replace "BRAND_NAME" $brand | replace "SUPPORT_EMAIL" $support | nindent 4 }}
+  "email.body.gotmpl": |-
+    {{- $linkHtml | replace "HEADER_BLOCK" $header | replace "INTRO_TOKEN" $flow.intro | replace "ACTION_LABEL" $flow.label | replace "LINK_TOKEN" $flow.var | replace "BRAND_NAME" $brand | replace "SUPPORT_EMAIL" $support | nindent 4 }}
+  "email.body.plaintext.gotmpl": |-
+    {{- $linkText | replace "INTRO_TOKEN" $flow.intro | replace "ACTION_LABEL" $flow.label | replace "LINK_TOKEN" $flow.var | replace "BRAND_NAME" $brand | replace "SUPPORT_EMAIL" $support | nindent 4 }}
+{{- end }}
 {{- end }}
 {{- end }}

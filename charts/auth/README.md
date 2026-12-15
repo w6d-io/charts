@@ -611,6 +611,8 @@ The keys most installs touch, grouped by component. Everything else is documente
 | `global.vault.{enabled,address,role,envFromPath}` | off | vault-env annotations on jinbe (Deployment and bootstrap). |
 | `global.audit.webhook.secret` | `vault:secret/data/auth#KRATOS_WEBHOOK_SECRET` | Kratos → jinbe hook secret. |
 | `global.jinbeRevision` | `""` | Rolls the OPAL server when jinbe changes. |
+| `global.email.{enabled,profile,method,profiles.*}` | off, `stairling`, `""` | Branded Kratos e-mails from one profile: see [E-mail](#e-mail). |
+| `authEmail.configMapPrefix` | `""` (`<release>-email`) | Name prefix of the e-mail template ConfigMaps, to avoid taking over hand-made `<release>-email-*` ones. |
 | `kratos.deployment.extraEnv`, `kratos.statefulSet.extraEnv` | bundled DSN | `DSN`, `COURIER_SMTP_*` as vault refs. |
 | `kratos.kratos.config.*` | example.com URLs | `serve.public.base_url`, `cors`, `session.cookie.domain`, `selfservice.*` URLs, `secrets`. |
 | `kratos.adminAuth.{enabled,token}` | off | Token sidecar in front of the Kratos admin API. |
@@ -641,9 +643,26 @@ The keys most installs touch, grouped by component. Everything else is documente
 | `siteOperator.zoneScope` | `true` | `SITE_OPERATOR_ZONES` from `sites.zones`: the operator handles only this release's Zones ([Several releases](#several-releases-on-one-cluster)). |
 | `siteOperator.admission.zoneParams` | `false` | Also read the operator's Zone mirror ConfigMap (Zones created at runtime). |
 | `siteOperator.{enabled,image.tag,gatewayApi,admission.ruleWriters,admission.paramDeleters,installCRDs,installZones}` | off | |
-| `gatekit.{enabled,image.tag}` | off | |
+| `gatekit.{enabled,image.tag,networkPolicy.enabled}` | off, pinned, NP on | NetworkPolicy: only jinbe, site-operator (API) and Prometheus reach gatekit. |
 | `clusterResources.annotations` | `{}` | On every cluster-scoped object. |
 | `observability.serviceMonitors.*` | off | |
+
+### E-mail
+
+`global.email.enabled: true` turns on branded Kratos courier mails, in French, for both code and link
+flows. `global.email.profile` picks one entry of `global.email.profiles` (`stairling`, `stairfleet`, or
+your own): brand name, sender name and address, support address, banner URL and one subject per mail
+(`login_code`, `registration_code`, `recovery_code`, `verification_code`, `recovery_code_invalid`,
+`verification_code_invalid`, `verifiable_address_changed`, `recovery_link`, `verification_link`).
+Keys a profile leaves empty fall back to `authEmail.*`.
+
+The chart renders the template ConfigMaps (`<authEmail.configMapPrefix>-*`) and puts
+`COURIER_TEMPLATE_OVERRIDE_PATH`, the profile sender and, when `global.email.method` is `code` or
+`link`, `SELFSERVICE_FLOWS_RECOVERY_USE` in the `auth-kratos-webhook-env` Secret that Kratos and the
+courier load. `method` only drives recovery: keep verification on `link` when jinbe mails verification
+links. The overlay keeps one projected volume and its mount, an `AUTH_EMAIL_CHECKSUM` extraEnv entry
+(rolls Kratos on a profile change), and no `COURIER_SMTP_FROM_*` extraEnv entry when the profile sets the
+sender. The exact YAML is in the `global.email` comment of [`values.yaml`](values.yaml).
 
 ### Branding (kuma and login-ui)
 
