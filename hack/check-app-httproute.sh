@@ -10,6 +10,11 @@ check() { # name, values file, yq expression that must print "true"
   got=$(helm template t "$chart" -n ns -f "$2" | yq ea "[$3] | all" -)
   if [ "$got" = "true" ]; then echo "ok   $1"; else echo "FAIL $1: $3"; fail=1; fi
 }
+count() { # name, values file, yq condition, number of documents that must match it
+  local got
+  got=$(helm template t "$chart" -n ns -f "$2" | yq ea "[select($3)] | length" -)
+  if [ "$got" = "$4" ]; then echo "ok   $1"; else echo "FAIL $1: $got document(s) match $3, want $4"; fail=1; fi
+}
 refuse() { # name, expected message, helm args...
   local name=$1 msg=$2 out; shift 2
   if out=$(helm template t "$chart" -n ns "$@" 2>&1); then echo "FAIL $name: rendered"; fail=1
@@ -32,6 +37,11 @@ f="$ci/httproute-from-ingress-restricted-values.yaml"
 check "restricted: own route, never in DNS, same host" "$f" 'select(.kind == "HTTPRoute" and (.metadata.name | test("-restricted$"))) | ((.metadata.annotations["external-dns.alpha.kubernetes.io/controller"] == "none") and (.spec.hostnames[0] == "api.example.com") and (.spec.rules[0].matches[1].path.value == "/swagger"))'
 check "restricted: deny by default, CIDRs allowed, no CORS" "$f" 'select(.kind == "SecurityPolicy" and (.metadata.name | test("-restricted$"))) | ((.spec.authorization.defaultAction == "Deny") and (.spec.authorization.rules[0].principal.clientCIDRs[1] == "198.51.100.0/24") and (.spec.cors == null))'
 check "restricted: main route and its CORS unchanged" "$f" '(select(.kind == "HTTPRoute" and (.metadata.name | test("-restricted$") | not)) | .spec.rules[0].matches[0].path.value == "/"), (select(.kind == "SecurityPolicy" and (.metadata.name | test("-restricted$") | not)) | .spec.cors.allowOrigins[0] == "*")'
+f="$ci/httproute-legacy-values.yaml"
+check "legacy (3.2.0 keys): route on Gateway <gateway> in namespace gateway, host, prefix rewrite" "$f" 'select(.kind == "HTTPRoute") | ((.metadata.name == "web") and (.spec.parentRefs[0].name == "example-gateway") and (.spec.parentRefs[0].namespace == "gateway") and (.spec.hostnames[0] == "*.app.example.com") and (.spec.rules[0].backendRefs[0].name == "web") and (.spec.rules[0].matches[0].path.value == "/modules/web") and (.spec.rules[0].filters[0].urlRewrite.path.replacePrefixMatch == "/"))'
+count "legacy (3.2.0 keys): a single route" "$f" '.kind == "HTTPRoute"' 1
+count "legacy (3.2.0 keys): GCPBackendPolicy gke-regional kept, as 3.2.0 rendered it" "$f" '.kind == "GCPBackendPolicy" and .spec.default.securityPolicy == "gke-regional"' 1
+count "fromIngress: no GCPBackendPolicy (Envoy Gateway)" "$ci/httproute-from-ingress-cors-values.yaml" '.kind == "GCPBackendPolicy"' 0
 base=(-f "$ci/httproute-from-ingress-cors-values.yaml")
 refuse "regex path without /\$2" "has no translation" "${base[@]}" --set-string 'ingress.path=/x/(.*)'
 refuse "rewrite other than /\$2" "needs rewrite-target /\$2" "${base[@]}" --set-string 'ingress.path=/m/x(/|$)(.*)' --set-string 'ingress.annotations.nginx\.ingress\.kubernetes\.io/rewrite-target=/$1'
@@ -40,4 +50,5 @@ refuse "GRPC with a path" "takes path / only" -f "$ci/httproute-from-ingress-grp
 refuse "restricted without allow" "set allow" -f "$ci/httproute-from-ingress-restricted-values.yaml" --set 'httproute.restrictedPaths.allow=null'
 refuse "restricted regex path" "must be a plain prefix" -f "$ci/httproute-from-ingress-restricted-values.yaml" --set 'httproute.restrictedPaths.paths={/x(.*)}'
 refuse "no parentRefs" "set httproute.parentRefs" "${base[@]}" --set 'httproute.parentRefs=null'
+refuse "legacy keys with fromIngress" "cannot be combined" -f "$ci/httproute-from-ingress-cors-values.yaml" --set httproute.gateway=example-gateway
 exit $fail

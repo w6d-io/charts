@@ -286,6 +286,12 @@ httproute:
   annotations: {}
   host: ''
   path: '/'
+  # The 3.2.0 keys, kept so values written for 3.2.0 render the same route: when gateway is set, the
+  # route attaches to Gateway <gateway> in namespace "gateway", for host and path, backend service.name,
+  # optionally rewriting the path prefix to rewritepath. Not combinable with fromIngress.
+  gateway: ''
+  rewrite: false
+  rewritepath: '/'
   # Explicit parentRefs; falls back to the ListenerSet above (if enabled) when unset.
   parentRefs: []
   # Explicit hostnames; falls back to the ListenerSet hostname (if enabled) when unset.

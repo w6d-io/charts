@@ -1,4 +1,5 @@
-{{- if and .Values.httproute.enabled .Values.backendpolicy.enabled }}
+{{- /* Always with the 3.2.0 keys (httproute.gateway), as 3.2.0 rendered it with every route */}}
+{{- if and .Values.httproute.enabled (or .Values.backendpolicy.enabled .Values.httproute.gateway) }}
 {{- $name := .Values.service.name -}}
 ---
 apiVersion: networking.gke.io/v1
