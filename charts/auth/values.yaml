@@ -1559,6 +1559,7 @@ jinbe:
   #   --set jinbe.image.tag=latest
   image:
     repository: ghcr.io/w6d-io/jinbe
+    tag: sha-8be6a7f
     pullPolicy: IfNotPresent
 
   service:
@@ -1908,7 +1909,7 @@ opaAuthzProxy:
 # Kratos Login UI
 # =============================================================================
 kratosLoginUi:
-  # Public image at ghcr.io/w6d-io/kratos-login-ui:v0.2.0. Enabled by
+  # Public image at ghcr.io/w6d-io/kratos-login-ui. Enabled by
   # default — the Oathkeeper rule `selfservice-ui` upstream points at
   # this Service, so auth/registration UI flows require it running.
   enabled: true
@@ -1917,7 +1918,7 @@ kratosLoginUi:
   image:
     repository: ghcr.io/w6d-io/kratos-login-ui
     pullPolicy: IfNotPresent
-    tag: "v0.2.0"
+    tag: sha-cfb9b27
 
   branding:
     appName: "My App"
@@ -2175,7 +2176,7 @@ adminUi:
   replicaCount: 1
   image:
     repository: ghcr.io/w6d-io/kuma
-    tag: v2.10.0
+    tag: sha-45d4e1a
     pullPolicy: IfNotPresent
   env:
     # API_BASE → the SPA's API origin. Empty = same-origin (kuma is served
@@ -2333,7 +2334,7 @@ gatekit:
   replicaCount: 2
   image:
     repository: ghcr.io/w6d-io/gatekit
-    tag: ""          # REQUIRED when enabled (no published release yet)
+    tag: sha-f05d2ec@sha256:7ba4b87fd975b2eafc297841a658ab4c2a72bc6a1996ce4fe42e77f869e5bfee
     pullPolicy: IfNotPresent
   service:
     port: 8080
@@ -2402,7 +2403,7 @@ mcp:
   replicaCount: 2
   image:
     repository: ghcr.io/w6d-io/auth-mcp
-    tag: ""           # REQUIRED when enabled (no published release yet)
+    tag: sha-b0e523a
     pullPolicy: IfNotPresent
   serviceAccount:
     name: auth-mcp    # jinbe's DELEGATED_ACTOR_SUBJECTS names it
