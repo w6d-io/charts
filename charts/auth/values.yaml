@@ -671,6 +671,21 @@ authEmail:
 oathkeeper:
   enabled: true
 
+  # w6d build of Oathkeeper: upstream v26.2.0 + ory/oathkeeper#1269, which keeps
+  # the trailing slash stock v26.2.0 strips (ory/oathkeeper#1266: /app/ -> /app
+  # -> 301 loop). The subchart prefixes image.registry to the init image too
+  # (ghcr.io/busybox does not exist), so the init container uses the same
+  # alpine-based image (it has the sh/touch/chmod the init command needs).
+  # An overlay that overrides only `tag` (e.g. an older oryd/oathkeeper digest)
+  # must also set registry/repository/initContainer back to docker.io/oryd.
+  image:
+    registry: ghcr.io
+    repository: w6d-io/oathkeeper
+    tag: v26.2.0-w6d.1
+    initContainer:
+      repository: w6d-io/oathkeeper
+      tag: v26.2.0-w6d.1
+
   # rules-sync sidecar — hot-reload Oathkeeper access rules with NO restart / NO GitOps.
   # A blocking init does the first fetch of jinbe's rules into a shared emptyDir file
   # (/etc/rules/access-rules.json); a sidecar then polls jinbe and atomically replaces
