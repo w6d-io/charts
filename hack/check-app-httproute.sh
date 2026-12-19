@@ -33,6 +33,7 @@ check "allowlist: deny by default, CIDRs allowed" "$f" 'select(.kind == "Securit
 check "dns: route published, no Ingress" "$f" '(select(.kind == "HTTPRoute") | .metadata.annotations == null), ([select(.kind == "Ingress")] | length == 0)'
 f="$ci/httproute-from-ingress-grpc-values.yaml"
 check "grpc: GRPCRoute without request timeout" "$f" '(select(.kind == "GRPCRoute") | .spec.rules[0].backendRefs[0].port == 50051), (select(.kind == "BackendTrafficPolicy") | .spec.timeout.http.requestTimeout == "0s")'
+check "grpc: own policy, not merged with the listener's (no HTML error pages on gRPC)" "$f" 'select(.kind == "BackendTrafficPolicy") | .spec.mergeType == null'
 f="$ci/httproute-from-ingress-restricted-values.yaml"
 check "restricted: own route, never in DNS, same host" "$f" 'select(.kind == "HTTPRoute" and (.metadata.name | test("-restricted$"))) | ((.metadata.annotations["external-dns.alpha.kubernetes.io/controller"] == "none") and (.spec.hostnames[0] == "api.example.com") and (.spec.rules[0].matches[1].path.value == "/swagger"))'
 check "restricted: deny by default, CIDRs allowed, no CORS" "$f" 'select(.kind == "SecurityPolicy" and (.metadata.name | test("-restricted$"))) | ((.spec.authorization.defaultAction == "Deny") and (.spec.authorization.rules[0].principal.clientCIDRs[1] == "198.51.100.0/24") and (.spec.cors == null))'

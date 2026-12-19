@@ -57,7 +57,10 @@ spec:
 {{- if eq $kind "GRPCRoute" }}
 ---
 # GRPCRoute has no timeouts field and Envoy's default route timeout (15s) would cut streams: no request
-# timeout, like ingress-nginx's per-read grpc timeouts. mergeType keeps the listener's policies.
+# timeout, like ingress-nginx's per-read grpc timeouts. No mergeType: this policy replaces the listener's for
+# the route, so a listener-wide responseOverride (HTML error pages) never rewrites gRPC answers. It would
+# replace the app's 401/404 and drop its CORS headers, which gRPC-Web clients in a browser need, as
+# ingress-nginx passes them through.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: BackendTrafficPolicy
 metadata:
@@ -65,7 +68,6 @@ metadata:
   labels:
     {{- include "helper.labels.standard" . | nindent 4 }}
 spec:
-  mergeType: StrategicMerge
   targetRefs:
     - group: gateway.networking.k8s.io
       kind: GRPCRoute
