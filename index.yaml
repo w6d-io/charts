@@ -9736,6 +9736,21 @@ entries:
     version: 0.1.0
   rbac:
   - apiVersion: v2
+    appVersion: 0.1.19
+    created: "2026-12-20T17:37:45.405107466Z"
+    description: Custom RBAC aggregation and binding
+    digest: 34038c32ef123a2061de254959850f4aff62d433eb926d902d865c4534b47d77
+    maintainers:
+    - email: support@w6d.io
+      name: Wildcard
+    - email: david.alexandre@w6d.io
+      name: david972
+    name: rbac
+    type: application
+    urls:
+    - https://github.com/w6d-io/charts/releases/download/rbac-0.1.19/rbac-0.1.19.tgz
+    version: 0.1.19
+  - apiVersion: v2
     appVersion: 0.1.18
     created: "2026-09-24T12:52:25.945898026Z"
     description: Custom RBAC aggregation and binding
@@ -10343,4 +10358,4 @@ entries:
     urls:
     - https://github.com/w6d-io/charts/releases/download/toucantoco-frontend-0.1.0/toucantoco-frontend-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-19T20:18:25.811162341Z"
+generated: "2026-12-20T17:37:45.405654533Z"
