@@ -423,6 +423,8 @@ roles:
       - "gateways/finalizers"
       - "httproutes"
       - "httproutes/finalizers"
+      - "grpcroutes"
+      - "grpcroutes/finalizers"
       - "listenersets"
       - "listenersets/finalizers"
     verbs:
@@ -434,7 +436,23 @@ roles:
       - "gateways/finalizers"
       - "httproutes"
       - "httproutes/finalizers"
+      - "grpcroutes"
+      - "grpcroutes/finalizers"
       - "listenersets"
       - "listenersets/finalizers"
+    verbs:
+      - write
+  - name: w6d.envoy-gateway.read
+    groups: ["gateway.envoyproxy.io"]
+    resources:
+      - "securitypolicies"
+      - "backendtrafficpolicies"
+    verbs:
+      - read
+  - name: w6d.envoy-gateway.write
+    groups: ["gateway.envoyproxy.io"]
+    resources:
+      - "securitypolicies"
+      - "backendtrafficpolicies"
     verbs:
       - write
