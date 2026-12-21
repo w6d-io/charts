@@ -136,3 +136,19 @@ Disabled, the override is `{}` (the default).
 {}
 {{- end -}}
 {{- end -}}
+
+{{/*
+Oathkeeper's hydrator mutator -> the chart hydrator with HTTP Basic (user "oathkeeper"), through the same
+config-by-env override: oathkeeper.hydratorAuth.passwordRef (a vault: reference, the same one as
+hydrator.basicPassword) is written inline as ${vault:…} and resolved by vault-env in the Vault-annotated
+Oathkeeper pod. Rendered in the oathkeeper subchart context. Unset, the override is `{}`.
+*/}}
+{{- define "auth.hydrator.mutatorAuth" -}}
+{{- $p := (.Values.hydratorAuth | default dict).passwordRef | default "" -}}
+{{- if $p -}}
+{{- if not (hasPrefix "vault:" $p) }}{{ fail "oathkeeper.hydratorAuth.passwordRef must be a vault: reference" }}{{ end -}}
+{{- printf "{\"basic\":{\"username\":\"oathkeeper\",\"password\":\"${%s}\"}}" $p -}}
+{{- else -}}
+{}
+{{- end -}}
+{{- end -}}
