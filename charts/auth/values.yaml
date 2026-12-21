@@ -808,6 +808,10 @@ oathkeeper:
     secretName: ""
     secretKey: HYDRA_ADMIN_TOKEN
 
+  # Basic credential the hydrator mutator sends to the chart hydrator (hydrator.basicPassword holds the
+  # same vault: reference). Resolved by vault-env, so the pod needs the Bank-Vaults annotations above.
+  hydratorAuth:
+    passwordRef: ""       # e.g. vault:infra/data/<env>#hydrator_basic_password
   # Where Oathkeeper reads its access rules from (Sites cut-over, docs/SERVICE_PLUG.md):
   #   legacy  — rules-sync file only (/etc/rules/access-rules.json). Default; unchanged behaviour.
   #   maester — oathkeeper-maester in sidecar mode (native sidecar, API watch of Rule CRs in this
@@ -895,6 +899,8 @@ oathkeeper:
             optional: true
       - name: AUTHENTICATORS_OAUTH2_INTROSPECTION_CONFIG_INTROSPECTION_REQUEST_HEADERS
         value: '{{ include "auth.adminAuth.introspectionHeaders" . }}'
+      - name: MUTATORS_HYDRATOR_CONFIG_API_AUTH
+        value: '{{ include "auth.hydrator.mutatorAuth" . }}'
     # Blocking first fetch: guarantees /etc/rules/access-rules.json exists (seeds "[]"
     # fail-closed after initRetries). tpl-rendered in the subchart context.
     extraInitContainers: |
