@@ -2371,6 +2371,9 @@ hydrator:
   # the role, automountServiceAccountToken: true).
   kratosAdminToken: ""
   hydraAdminToken: ""
+  # Basic auth on /hydrate (Oathkeeper hydrator mutator api.auth.basic, user "oathkeeper"): a vault:
+  # reference resolved by vault-env. Empty = /hydrate accepts any caller (opt-in during rollout).
+  basicPassword: ""
   podAnnotations: {}
   serviceAccountName: ""    # default <release>-hydrator
   automountServiceAccountToken: false

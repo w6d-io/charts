@@ -1,4 +1,5 @@
 const http = require("http");
+const crypto = require("crypto");
 const KRATOS_ADMIN = process.env.KRATOS_ADMIN_URL;
 const HYDRA_ADMIN = process.env.HYDRA_ADMIN_URL;
 // Empty: /resolve-org assigns no organization (no tenant service in this environment).
@@ -9,6 +10,47 @@ function adminHeaders(token) {
 }
 const KRATOS_HEADERS = adminHeaders(process.env.KRATOS_ADMIN_TOKEN);
 const HYDRA_HEADERS = adminHeaders(process.env.HYDRA_ADMIN_TOKEN);
+// Basic auth on /hydrate (Oathkeeper's hydrator mutator can only send api.auth.basic).
+// Unset = open, as before, so environments opt in once Oathkeeper sends the credential.
+const HYDRATE_USER = process.env.HYDRATE_BASIC_USER || "oathkeeper";
+const HYDRATE_PASSWORD = process.env.HYDRATE_BASIC_PASSWORD || "";
+if (!HYDRATE_PASSWORD) console.warn("hydrator: HYDRATE_BASIC_PASSWORD unset, /hydrate accepts any caller");
+function sameSecret(a, b) {
+    const ha = crypto.createHash("sha256").update(a).digest();
+    const hb = crypto.createHash("sha256").update(b).digest();
+    return crypto.timingSafeEqual(ha, hb);
+}
+function hydrateAuthorized(req) {
+    if (!HYDRATE_PASSWORD) return true;
+    const m = /^Basic ([A-Za-z0-9+/=]+)$/.exec(req.headers.authorization || "");
+    if (!m) return false;
+    const decoded = Buffer.from(m[1], "base64").toString("utf8");
+    const i = decoded.indexOf(":");
+    if (i < 0) return false;
+    const userOk = sameSecret(decoded.slice(0, i), HYDRATE_USER);
+    const passOk = sameSecret(decoded.slice(i + 1), HYDRATE_PASSWORD);
+    return userOk && passOk;
+}
+// Subjects are Kratos identity UUIDs or Hydra client ids; anything else never reaches the admin APIs.
+const MAX_BODY = 64 * 1024;
+const SUBJECT_RE = /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$/;
+// Only the identity fields the Oathkeeper mutators and the OPA payload read.
+const TRAIT_FIELDS = ["email", "person_uuid", "applicant_uuid"];
+const METADATA_ADMIN_FIELDS = ["groups", "tenant_id", "type"];
+function pick(obj, keys) {
+    const out = {};
+    if (!obj || typeof obj !== "object") return out;
+    for (const k of keys) if (obj[k] !== undefined) out[k] = obj[k];
+    return out;
+}
+function minimalIdentity(identity) {
+    const out = {
+        traits: pick(identity.traits, TRAIT_FIELDS),
+        metadata_admin: pick(identity.metadata_admin, METADATA_ADMIN_FIELDS),
+    };
+    if (identity.organization_id !== undefined) out.organization_id = identity.organization_id;
+    return out;
+}
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function getJson(url) {
     return new Promise((resolve, reject) => {
@@ -134,19 +176,38 @@ const server = http.createServer(async (req, res) => {
         return;
     }
     if (pathname === "/hydrate" && req.method === "POST") {
+        if (!hydrateAuthorized(req)) {
+            res.writeHead(401, {"Content-Type": "application/json", "WWW-Authenticate": "Basic"});
+            res.end(JSON.stringify({error: "unauthorized"}));
+            return;
+        }
         let body = "";
-        req.on("data", (chunk) => (body += chunk));
+        let tooLarge = false;
+        req.on("data", (chunk) => {
+            body += chunk;
+            if (body.length > MAX_BODY) tooLarge = true;
+        });
         req.on("end", async () => {
+            if (tooLarge) {
+                res.writeHead(413, {"Content-Type": "application/json"});
+                res.end(JSON.stringify({error: "body too large"}));
+                return;
+            }
             try {
                 const payload = JSON.parse(body);
                 const subject = payload.subject;
+                if (typeof subject !== "string" || !SUBJECT_RE.test(subject)) {
+                    res.writeHead(400, {"Content-Type": "application/json"});
+                    res.end(JSON.stringify({error: "bad subject"}));
+                    return;
+                }
                 const extra = payload.extra || {};
                 const identity = await fetchIdentity(subject);
                 if (identity) {
                     if (extra.identity) {
-                        extra.identity.metadata_admin = identity.metadata_admin || {};
+                        extra.identity.metadata_admin = pick(identity.metadata_admin, METADATA_ADMIN_FIELDS);
                     } else {
-                        extra.identity = identity;
+                        extra.identity = minimalIdentity(identity);
                     }
                 } else {
                     // No Kratos identity: treat subject as a Hydra OAuth2 client (M2M)
@@ -171,8 +232,8 @@ const server = http.createServer(async (req, res) => {
                 res.end(JSON.stringify({...payload, subject, extra}));
             } catch (err) {
                 console.error("hydrate error:", err.message);
-                res.writeHead(502);
-                res.end(JSON.stringify({error: err.message}));
+                res.writeHead(502, {"Content-Type": "application/json"});
+                res.end(JSON.stringify({error: "upstream error"}));
             }
         });
         return;
