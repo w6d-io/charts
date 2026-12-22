@@ -125,10 +125,10 @@ test("with a password: auth, subject check, pick list, M2M, generic errors", asy
         assert.deepStrictEqual(r.body.extra.identity.metadata_admin, {groups: ["admins"], tenant_id: "t-1", type: "staff"});
         assert.deepStrictEqual(r.body.extra.identity.traits, {email: "a@example.test"});
     });
-    await t.test("M2M client: organization only, no client secret", async () => {
+    await t.test("M2M client: client_id marker and organization, no client secret", async () => {
         const r = await post("/hydrate", {subject: CLIENT_ID, extra: {}}, ok);
         assert.strictEqual(r.status, 200);
-        assert.deepStrictEqual(r.body.extra.identity, {organization_id: "org-m2m", traits: {}, metadata_admin: {}});
+        assert.deepStrictEqual(r.body.extra.identity, {client_id: CLIENT_ID, organization_id: "org-m2m", traits: {}, metadata_admin: {}});
         assert.ok(!JSON.stringify(r.body).includes("client_secret"));
     });
     await t.test("unknown subject: 200, no identity added", async () => {
