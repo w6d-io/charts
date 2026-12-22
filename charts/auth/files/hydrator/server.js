@@ -214,11 +214,14 @@ const server = http.createServer(async (req, res) => {
                     // and expose its metadata.organization_id under extra.identity so
                     // the Oathkeeper header mutator can inject X-Id. Stub the
                     // sub-objects the mutator templates index into (traits, metadata_admin)
-                    // so they don't fail with `index of untyped nil`.
+                    // so they don't fail with `index of untyped nil`. client_id marks the
+                    // stub as a machine caller: the X-Client-Id template reads it, and a
+                    // Kratos identity (minimalIdentity) never carries that key.
                     const client = await fetchHydraClient(subject);
                     const orgId = client && client.metadata && client.metadata.organization_id;
                     if (orgId) {
                         extra.identity = {
+                            client_id: subject,
                             organization_id: orgId,
                             traits: {},
                             metadata_admin: {},
