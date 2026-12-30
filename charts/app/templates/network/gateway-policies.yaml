@@ -54,11 +54,12 @@ spec:
             {{- include "app.gateway.list" $allow | nindent 12 }}
   {{- end }}
 {{- end }}
-{{- if eq $kind "GRPCRoute" }}
+{{- if include "app.gateway.grpc" . }}
 ---
-# GRPCRoute has no timeouts field and Envoy's default route timeout (15s) would cut streams: no request
-# timeout, like ingress-nginx's per-read grpc timeouts. No mergeType: this policy replaces the listener's for
-# the route, so a listener-wide responseOverride (HTML error pages) never rewrites gRPC answers. It would
+# gRPC route (GRPCRoute, or HTTPRoute where the cluster has no GRPCRoute): Envoy's default route timeout (15s)
+# would cut streams: no request timeout, like ingress-nginx's per-read grpc timeouts. No mergeType: this policy
+# replaces the listener's for the route, so a listener-wide responseOverride (HTML error pages) never rewrites
+# gRPC answers. It would
 # replace the app's 401/404 and drop its CORS headers, which gRPC-Web clients in a browser need, as
 # ingress-nginx passes them through.
 apiVersion: gateway.envoyproxy.io/v1alpha1
@@ -70,7 +71,7 @@ metadata:
 spec:
   targetRefs:
     - group: gateway.networking.k8s.io
-      kind: GRPCRoute
+      kind: {{ $kind }}
       name: {{ $fullname }}
   timeout:
     http:
