@@ -17,6 +17,10 @@ spec:
   - name: {{ $serviceName | trunc 14 | trimSuffix "-" }}
     port: {{ .Values.service.externalPort }}
     protocol: TCP
+    {{- if and (include "app.gateway.fromIngress" .) (include "app.gateway.grpc" .) }}
+    # gRPC backend behind a Gateway API route: Envoy Gateway speaks HTTP/2 cleartext to this port.
+    appProtocol: kubernetes.io/h2c
+    {{- end }}
     {{- if .Values.service.nodePort }}
     nodePort: {{ .Values.service.nodePort }}
     {{- end }}

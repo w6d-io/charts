@@ -265,9 +265,13 @@ httproute:
   enabled: false
   # Build the route from the ingress values (host, path, extraPaths, service) and translate the
   # ingress-nginx annotations: enable-cors/cors-* and whitelist-source-range become an Envoy Gateway
-  # SecurityPolicy, rewrite-target /$2 on /x(/|$)(.*) a prefix rewrite, backend-protocol GRPC a GRPCRoute.
+  # SecurityPolicy, rewrite-target /$2 on /x(/|$)(.*) a prefix rewrite, backend-protocol GRPC a gRPC route.
   # The render fails on what it cannot translate. Needs parentRefs; ignores host, path and rules below.
   fromIngress: false
+  # With fromIngress and backend-protocol GRPC: the route kind. auto: GRPCRoute when the cluster serves it,
+  # else an HTTPRoute (GKE's managed Gateway API CRDs have no GRPCRoute); the Service port gets appProtocol
+  # kubernetes.io/h2c either way. The Gateway's ClientTrafficPolicy needs scheme: MatchBackend for Kestrel.
+  grpcRouteKind: auto
   # With fromIngress. false: the route carries external-dns.alpha.kubernetes.io/controller=none and the
   # Ingress keeps the DNS name (both answer, test with curl --resolve). true: external-dns publishes the
   # route and the Ingress is not rendered.
