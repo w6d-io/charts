@@ -29,11 +29,28 @@ true when that route owns the DNS name: the Ingress is then not rendered, so the
 {{- end -}}
 
 {{/*
-Route kind: GRPCRoute for backend-protocol GRPC, HTTPRoute otherwise.
+"true" when the backend speaks gRPC (ingress-nginx backend-protocol GRPC).
+*/}}
+{{- define "app.gateway.grpc" -}}
+{{- if eq (include "app.gateway.nginx" (dict "root" . "name" "backend-protocol") | upper) "GRPC" -}}true{{- end -}}
+{{- end -}}
+
+{{/*
+Route kind: HTTPRoute, or for backend-protocol GRPC per httproute.grpcRouteKind: GRPCRoute, HTTPRoute, or
+auto (GRPCRoute when the cluster serves gateway.networking.k8s.io/v1 GRPCRoute, HTTPRoute otherwise; GKE's
+managed Gateway API CRDs have no GRPCRoute). Either way the Service port declares h2c (svc.yaml).
 */}}
 {{- define "app.gateway.kind" -}}
 {{- $proto := include "app.gateway.nginx" (dict "root" . "name" "backend-protocol") | upper -}}
-{{- if eq $proto "GRPC" -}}GRPCRoute
+{{- if eq $proto "GRPC" -}}
+{{- $as := .Values.httproute.grpcRouteKind | default "auto" -}}
+{{- if eq $as "GRPCRoute" -}}GRPCRoute
+{{- else if eq $as "HTTPRoute" -}}HTTPRoute
+{{- else if eq $as "auto" -}}
+{{- if .Capabilities.APIVersions.Has "gateway.networking.k8s.io/v1/GRPCRoute" -}}GRPCRoute{{- else -}}HTTPRoute{{- end -}}
+{{- else -}}
+{{- fail (printf "httproute.grpcRouteKind: %q is not auto, GRPCRoute or HTTPRoute" $as) -}}
+{{- end -}}
 {{- else if or (eq $proto "") (eq $proto "HTTP") -}}HTTPRoute
 {{- else -}}
 {{- fail (printf "httproute.fromIngress: backend-protocol %q has no translation (only HTTP and GRPC)" $proto) -}}

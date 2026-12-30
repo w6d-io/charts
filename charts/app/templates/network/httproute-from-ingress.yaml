@@ -47,16 +47,33 @@ spec:
     - {{ include "ingress.host" . | quote }}
     {{- end }}
   rules:
-  {{- if eq $kind "GRPCRoute" }}
+  {{- if include "app.gateway.grpc" . }}
     {{- if or .Values.ingress.extraPaths (ne (.Values.ingress.path | default "/") "/") $rewrite }}
     {{- fail "httproute.fromIngress: a GRPC backend takes path / only, without rewrite-target or extraPaths" }}
     {{- end }}
+    {{- if eq $kind "HTTPRoute" }}
+    # gRPC (and gRPC-Web) over an HTTPRoute: HTTP/2 to the backend from the Service port's appProtocol h2c;
+    # no request timeout, server streams stay open as with ingress-nginx's per-read grpc timeouts.
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - group: ''
+          kind: Service
+          name: {{ $name }}
+          port: {{ $port }}
+          weight: 1
+      timeouts:
+        request: 0s
+    {{- else }}
     - backendRefs:
         - group: ''
           kind: Service
           name: {{ $name }}
           port: {{ $port }}
           weight: 1
+    {{- end }}
   {{- else }}
     {{- $paths := list (dict "path" .Values.ingress.path "name" $name "port" $port) }}
     {{- range .Values.ingress.extraPaths }}
